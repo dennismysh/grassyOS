@@ -1,0 +1,2 @@
+# A freshly formatted disk.
+format sectorSize=512 clusterShift=0 copies=2 clusters=64 label=GRASSY

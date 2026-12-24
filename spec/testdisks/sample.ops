@@ -1,0 +1,26 @@
+# Folders, deletes that free clusters for reuse, renames, moves,
+# a folder that grows past one cluster, and a rewritten file.
+format sectorSize=512 clusterShift=0 copies=2 clusters=64 label=GRASSY
+mkdir /docs 1000
+write /README.TXT 1001 hex:57656c636f6d6520746f206772617373794f532e0d0a547970652044495220746f207365652074686973206469736b2e0d0a
+write /docs/notes.txt 1002 pattern:1300:1
+write /big.bin 1003 pattern:2000:2
+delete /big.bin
+write /after.txt 1004 pattern:700:3
+rename /README.TXT /readme.txt
+rename /docs/notes.txt /notes.txt
+write /docs/f1 1005 pattern:100:1
+write /docs/f2 1006 pattern:100:2
+write /docs/f3 1007 pattern:100:3
+write /docs/f4 1008 pattern:100:4
+write /docs/f5 1009 pattern:100:5
+write /docs/f6 1010 pattern:100:6
+write /docs/f7 1011 pattern:100:7
+write /docs/f8 1012 pattern:100:8
+write /docs/f9 1013 pattern:100:9
+delete /docs/f3
+write /docs/f10 1020 pattern:50:10
+mkdir /docs/sub 1021
+rmdir /docs/sub
+write /after.txt 1022 pattern:1100:4
+write /empty.txt 1023 hex:
