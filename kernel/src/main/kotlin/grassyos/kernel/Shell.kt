@@ -1,8 +1,6 @@
 package grassyos.kernel
 
-import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 /**
  * The grassyOS command shell, in the style of COMMAND.COM: a prompt, a few
@@ -80,21 +78,9 @@ class Shell(
             if (kernel.fs.isFolder(path)) path to "*" else path.dropLast(1) to path.last()
         val entries = kernel.fs.list(folder).filter { Kernel.wildcardMatch(pattern, it.name) }
         if (entries.isEmpty() && pattern != "*") throw FsException(FsError.NOT_FOUND)
-        line(" Folder of /" + folder.joinToString("/"))
-        line()
-        var files = 0
-        var bytes = 0L
-        for (e in entries) {
-            val sizeCol = if (e.isFolder) "<DIR>".padEnd(10) else e.size.toString().padStart(10)
-            line("${e.name.padEnd(24)} $sizeCol  ${date(e.time)}")
-            if (!e.isFolder) {
-                files++
-                bytes += e.size
-            }
-        }
         val space = kernel.fs.space()
-        line("${files.toString().padStart(9)} file(s) ${bytes.toString().padStart(10)} bytes")
-        line("${(space.free * space.clusterBytes).toString().padStart(29)} bytes free")
+        val free = space.free * space.clusterBytes
+        for (l in DirListing.lines("/" + folder.joinToString("/"), entries, free, bios.columns, zone)) line(l)
     }
 
     private fun type(file: String) {
@@ -174,14 +160,10 @@ class Shell(
         }
     }
 
-    private fun date(seconds1980: Long): String =
-        DATE.format(Instant.ofEpochSecond(seconds1980 + Bios.EPOCH_1980_UNIX).atZone(zone))
-
     private fun versionString(): String = "${Kernel.VERSION shr 16}.${Kernel.VERSION and 0xFFFF}"
 
     companion object {
         const val MAX_LINE = 255
-        private val DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd  HH:mm")
 
         fun message(e: FsError): String = when (e) {
             FsError.NOT_FOUND -> "File not found"

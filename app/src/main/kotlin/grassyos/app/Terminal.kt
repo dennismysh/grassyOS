@@ -13,6 +13,13 @@ import java.io.ByteArrayOutputStream
  */
 class Terminal(private val maxLines: Int = 2000) {
     val lines = mutableStateListOf("")
+
+    /**
+     * How many characters fit on one line, measured by the screen from the
+     * font and the width it has. The kernel reads it from its own thread.
+     */
+    @Volatile
+    var columns: Int = 80
     val version = mutableStateOf(0)
 
     private var column = 0

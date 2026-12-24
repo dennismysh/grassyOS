@@ -12,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,6 +33,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,7 +48,9 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
@@ -59,6 +63,7 @@ import androidx.compose.ui.unit.sp
 private val Screen = Color(0xFF10200F)
 private val Phosphor = Color(0xFFB8F0A8)
 private val KeyFace = Color(0xFF24401F)
+private val TerminalText = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp)
 
 class MainActivity : ComponentActivity() {
     private lateinit var host: KernelHost
@@ -119,6 +124,8 @@ fun GrassyScreen(host: KernelHost) {
         if (terminal.lines.isNotEmpty()) listState.scrollToItem(terminal.lines.lastIndex)
     }
     LaunchedEffect(Unit) { focus.requestFocus() }
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
 
     Column(
         Modifier
@@ -127,7 +134,16 @@ fun GrassyScreen(host: KernelHost) {
             .safeDrawingPadding()
             .imePadding(),
     ) {
-        Box(Modifier.weight(1f).fillMaxWidth().clickable { focus.requestFocus() }) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clickable { focus.requestFocus() }) {
+            // Tell the kernel how many characters fit on a line, so DIR can
+            // lay itself out without wrapping. One column is held back so
+            // rounding in the text layout never pushes a full line over.
+            val textWidthPx = with(density) { (maxWidth - 16.dp).toPx() }
+            val charWidthPx = remember(measurer) {
+                measurer.measure("0000000000", TerminalText).size.width / 10f
+            }
+            val fits = if (charWidthPx > 0f) (textWidthPx / charWidthPx).toInt() - 1 else 80
+            SideEffect { terminal.columns = fits.coerceAtLeast(1) }
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(8.dp)) {
                 itemsIndexed(terminal.lines) { i, line ->
                     val shown = if (i == terminal.lines.lastIndex) {
@@ -136,7 +152,7 @@ fun GrassyScreen(host: KernelHost) {
                     } else {
                         line
                     }
-                    Text(shown, color = Phosphor, fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+                    Text(shown, color = Phosphor, style = TerminalText)
                 }
             }
         }

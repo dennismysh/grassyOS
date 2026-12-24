@@ -4,6 +4,25 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Release signing. The key never lives in this repository: CI writes it to a
+// temporary file from GitHub's encrypted secrets and passes its location and
+// passwords in these environment variables. With none of them set (a pull
+// request from a fork, or a build on your own machine), the release APK is
+// left unsigned and nothing claims to be signed with the grassyOS key.
+val signingVars = listOf(
+    "GRASSYOS_KEYSTORE",
+    "GRASSYOS_KEYSTORE_PASSWORD",
+    "GRASSYOS_KEY_ALIAS",
+    "GRASSYOS_KEY_PASSWORD",
+)
+val signingEnv = signingVars.associateWith { System.getenv(it).orEmpty() }
+val signWithKey = signingEnv.values.all { it.isNotEmpty() }
+if (!signWithKey && signingEnv.values.any { it.isNotEmpty() }) {
+    // Name the missing variables only, never a value.
+    val missing = signingEnv.filterValues { it.isEmpty() }.keys
+    throw GradleException("Release signing is half set up. Missing: ${missing.joinToString()}")
+}
+
 android {
     namespace = "grassyos.app"
     compileSdk = 37
@@ -16,9 +35,21 @@ android {
         versionName = "0.1"
     }
 
+    signingConfigs {
+        if (signWithKey) {
+            create("release") {
+                storeFile = file(signingEnv.getValue("GRASSYOS_KEYSTORE"))
+                storePassword = signingEnv.getValue("GRASSYOS_KEYSTORE_PASSWORD")
+                keyAlias = signingEnv.getValue("GRASSYOS_KEY_ALIAS")
+                keyPassword = signingEnv.getValue("GRASSYOS_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (signWithKey) signingConfig = signingConfigs.getByName("release")
         }
     }
 
