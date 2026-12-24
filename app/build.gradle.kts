@@ -1,7 +1,6 @@
 plugins {
-    // Declared here, not in the root build, so the kernel can build on a
-    // machine without Google's Maven repository.
-    id("com.android.application") version "9.5.3"
+    // The plugin's version is set in the root build.gradle.kts.
+    id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
