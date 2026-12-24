@@ -1,0 +1,7 @@
+[package]
+name = "grassy-rt"
+version = "0.1.0"
+edition = "2021"
+description = "The small library a grassyOS program uses to call the kernel"
+
+[dependencies]
