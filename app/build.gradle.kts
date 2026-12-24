@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "grassyos.app"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "grassyos.app"

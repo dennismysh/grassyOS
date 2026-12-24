@@ -102,10 +102,9 @@ class WasmRunner(private val kernel: Kernel) {
         try {
             return when (val r = invoke(store, inst, "_start")) {
                 is ChasmResult.Success -> Result.Exited(0)
-                is ChasmResult.Error -> when {
-                    exitCode != null -> Result.Exited(exitCode!!)
-                    ctrlC || interruptAsked -> Result.Interrupted
-                    else -> Result.Crashed(r.error.error)
+                is ChasmResult.Error -> when (val code = exitCode) {
+                    null -> if (ctrlC || interruptAsked) Result.Interrupted else Result.Crashed(r.error.error)
+                    else -> Result.Exited(code)
                 }
             }
         } finally {

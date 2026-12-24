@@ -13,8 +13,6 @@ java {
 kotlin {
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)
-        // Chasm's host-function API uses Kotlin context parameters.
-        freeCompilerArgs.add("-Xcontext-parameters")
     }
 }
 
