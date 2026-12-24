@@ -7,7 +7,11 @@ import java.util.concurrent.TimeUnit
 val repoRoot: File = File(System.getProperty("grassyos.root") ?: "..")
 
 /** A console fed from a queue, with everything written collected. */
-class FakeBios(override val disk: BlockDevice, var now: Long = 1_000_000) : Bios {
+class FakeBios(
+    override val disk: BlockDevice,
+    var now: Long = 1_000_000,
+    override var columns: Int = 80,
+) : Bios {
     val input = LinkedBlockingQueue<Int>()
     private val output = StringBuilder()
     val printed = ArrayList<String>()

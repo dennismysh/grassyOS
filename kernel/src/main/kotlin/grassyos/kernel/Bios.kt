@@ -33,6 +33,12 @@ interface Bios {
     /** Seconds since 1980-01-01 00:00 UTC, the epoch of 86-DOS dates. */
     fun clock(): Long
 
+    /**
+     * How many characters fit on one line of the screen. The shell lays out
+     * DIR to fit. 80 for a classic terminal; the Android app measures it.
+     */
+    val columns: Int get() = 80
+
     companion object {
         /** 1980-01-01 00:00 UTC in Unix seconds. */
         const val EPOCH_1980_UNIX = 315_532_800L

@@ -23,6 +23,8 @@ class AndroidBios(
     override val disk: BlockDevice,
 ) : Bios {
     private val keys = LinkedBlockingQueue<Int>()
+
+    override val columns: Int get() = terminal.columns
     private val main = Handler(Looper.getMainLooper())
 
     /** Called by the screen for every key. */
