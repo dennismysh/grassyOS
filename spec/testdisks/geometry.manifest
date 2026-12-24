@@ -1,0 +1,4 @@
+folder /a 2000
+folder /a/b 2001
+file /deep.bin 5000 2002 85ce31637b64f35a
+file /top.bin 2048 2003 f29b2ea239582145

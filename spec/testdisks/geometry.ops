@@ -1,0 +1,7 @@
+# 1024-byte sectors, two sectors per cluster, one table copy.
+format sectorSize=1024 clusterShift=1 copies=1 clusters=40 label=WIDE
+mkdir /a 2000
+mkdir /a/b 2001
+write /a/b/deep.bin 2002 pattern:5000:5
+write /top.bin 2003 pattern:2048:6
+rename /a/b/deep.bin /deep.bin

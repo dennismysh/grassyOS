@@ -1,4 +1,5 @@
-* -text
-LICENSE text=auto
-*.md text=auto
-*.txt text=auto
+* text=auto
+*.img binary
+*.wasm binary
+*.jar binary
+*.png binary
