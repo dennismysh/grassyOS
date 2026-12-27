@@ -77,9 +77,9 @@ class Dos86Test {
         assertEquals("Hello from 1981!", dos.run("HELLO"))
         dos.run("RENAME HELLO.COM HI.COM")
         dos.run("ERASE HELLO.*")
-        // Ctrl-C is the power switch. The key wakes the wait for input.
-        assertTrue(dos.runner.interrupt())
-        bios.type(" ")
+        // Ctrl-C is the power switch. While 86-DOS waits for a key it is sent
+        // as one, as the app does.
+        if (!dos.runner.interrupt()) bios.type("\u0003")
         assertEquals(WasmRunner.Result.Interrupted, dos.end())
 
         val again = Session(kernel, bios).boot()

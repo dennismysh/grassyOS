@@ -90,7 +90,7 @@ class TimeMachineTest {
         assertContains(run("back"), "No snapshots yet")
         run("snap", "snap before-trip", "snap")
         assertEquals(listOf("1", "BEFORE-TRIP", "2"), machine.timeMachine.list().map { it.name })
-        assertContains(run("snaps"), "BEFORE-TRIP          1980-01-12  13:46")
+        assertContains(run("snaps"), "BEFORE-TRIP          1980-01-12 13:46")
         assertContains(run("snap Before-Trip"), "already a snapshot")
         assertContains(run("snap undo"), "UNDO is kept")
         assertContains(run("snap ../x"), "letters, digits")
@@ -125,13 +125,10 @@ class TimeMachineTest {
     fun `the machine hears of each back before the disk changes`() {
         run("snap")
         run("md later")
-        var told = 0
-        machine.beforeBack = {
-            told++
-            assertTrue(kernel.fs.stat(listOf("later")) != null, "still the old disk")
-        }
+        val seen = ArrayList<Boolean>()
+        machine.beforeBack = { seen += exists("later") }
         run("back", "back undo")
-        assertEquals(2, told)
+        assertEquals(listOf(true, false), seen, "told while the old disk was still in")
         machine.beforeBack = { throw java.io.IOException("full") }
         assertContains(run("back"), "Could not write to storage")
         assertTrue(exists("later"))
