@@ -84,7 +84,8 @@ class RealModelTest {
         assertTrue(!t.isAlive)
         assertTrue(bios.screen.trimEnd().endsWith("^C"))
 
-        assertContains(ask("What is the capital of Japan?"), "Tokyo")
+        // Neither the long question nor the stopped answer may leave a trace.
+        repeat(5) { assertContains(ask("What is the capital of Japan?"), "Tokyo") }
         bios.chip.release()
         assertContains(ask("What is the capital of Italy?"), "Rome")
 

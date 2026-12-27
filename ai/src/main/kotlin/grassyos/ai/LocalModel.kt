@@ -9,6 +9,7 @@ import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.LiteRtLmJniException
 import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.MessageCallback
+import com.google.ai.edge.litertlm.SamplerConfig
 import com.google.ai.edge.litertlm.ThinkingConfig
 import grassyos.kernel.AiChip
 import grassyos.kernel.DeviceException
@@ -16,6 +17,7 @@ import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import kotlin.random.Random
 
 /**
  * The AI chip made of LiteRT-LM and a model from Hugging Face, kept in
@@ -111,6 +113,14 @@ class LocalModel(
                 ready.createConversation(
                     ConversationConfig(
                         systemInstruction = Contents.of(INSTRUCTION),
+                        // Cooler than the models' own setting, at which the small
+                        // one now and then gets a fact it knows wrong.
+                        samplerConfig = SamplerConfig(
+                            topK = 40,
+                            topP = 0.95,
+                            temperature = 0.3,
+                            seed = Random.nextInt(1, Int.MAX_VALUE),
+                        ),
                         thinkingConfig = ThinkingConfig(enableThinking = false),
                     ),
                 )
