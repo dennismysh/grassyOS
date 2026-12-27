@@ -11,6 +11,7 @@ class FakeBios(
     override val disk: BlockDevice,
     var now: Long = 1_000_000,
     override val devices: List<Device> = emptyList(),
+    override var columns: Int = 80,
 ) : Bios {
     val input = LinkedBlockingQueue<Int>()
     private val output = StringBuilder()

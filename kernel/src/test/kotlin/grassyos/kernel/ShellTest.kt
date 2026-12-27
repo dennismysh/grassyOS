@@ -8,8 +8,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class ShellTest {
-    private fun session(vararg commands: String): String {
+    private fun session(vararg commands: String, columns: Int = 80): String {
         val (kernel, bios) = freshKernel()
+        bios.columns = columns
         val shell = Shell(kernel, ZoneOffset.UTC)
         commands.forEach { bios.type(it + "\r") }
         bios.close()
@@ -92,5 +93,14 @@ class ShellTest {
         Shell(kernel, ZoneOffset.UTC).execute("md keep")
         val again = Kernel(FakeBios(bios.disk))
         assertTrue(again.fs.isFolder(listOf("keep")))
+    }
+
+    @Test
+    fun `DIR fits a phone screen of 50 columns`() {
+        val screen = session("md " + "N".repeat(40), "dir", columns = 50)
+        val start = screen.indexOf("Folder of /")
+        val listing = screen.substring(start, screen.indexOf("bytes free", start))
+        for (l in listing.split("\r\n")) assertTrue(l.length <= 50, "\"$l\" is ${l.length}")
+        assertContains(listing, "N".repeat(40) + "\r\n")
     }
 }

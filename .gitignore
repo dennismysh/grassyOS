@@ -8,3 +8,8 @@ dist-newstyle/
 *.hi
 *.o
 programs/target/
+
+# Signing keys never belong in the repository.
+*.jks
+*.p12
+*.keystore

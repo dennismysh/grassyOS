@@ -27,6 +27,8 @@ class AndroidBios(
     private val keys = LinkedBlockingQueue<Int>()
     @Volatile
     private var closed = false
+
+    override val columns: Int get() = terminal.columns
     private val main = Handler(Looper.getMainLooper())
 
     /** Called by the screen for every key. */
