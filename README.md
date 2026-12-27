@@ -111,7 +111,8 @@ can be up to 8 KB. `AI REMOVE` deletes the model.
 A program opens `AI` for reading and writing, writes a question, and reads the
 answer as it is written.
 
-The tests can ask a real model on a computer (it is downloaded each time):
+The tests can ask a real model on a computer (it is downloaded each
+time). LiteRT-LM's desktop package needs JDK 25:
 
 ```
 GRASSYOS_AI_MODEL=SMALL ./gradlew :ai:test

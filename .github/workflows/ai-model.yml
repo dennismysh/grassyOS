@@ -23,7 +23,8 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          # LiteRT-LM's desktop package is compiled for Java 25.
+          java-version: "25"
       - uses: gradle/actions/setup-gradle@v4
       - name: Install the model and ask it questions
         run: ./gradlew :ai:test --tests '*RealModelTest'
