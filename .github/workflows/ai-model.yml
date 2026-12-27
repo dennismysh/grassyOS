@@ -17,7 +17,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        model: [SMALL, LARGE]
+        include:
+          - {model: Q35mix, file: Qwen3.5-0.8B/resolve/c35e1d1b0a855f085b3ddd970061b0a409293c47/Qwen3.5-0.8B_mixed48_h1024.litertlm}
+          - {model: Q35wi8, file: Qwen3.5-0.8B/resolve/c35e1d1b0a855f085b3ddd970061b0a409293c47/Qwen3.5-0.8B_dynamic_wi8_afp32.litertlm}
+          - {model: Q3-17, file: Qwen3-1.7B/resolve/3e71fdc616e563401dead2e0992fbf39c79390f6/Qwen3-1.7B_dynamic_wi4b32_afp32.litertlm}
+          - {model: MINI1wi8, file: MiniCPM5-1B/resolve/4f39a7a6864dd0cc1ed9361b4ae51e7acd46d86c/MiniCPM5-1B_dynamic_wi8_afp32.litertlm}
+          - {model: MINI2, file: MiniCPM5-2B/resolve/72a33a326fc70f29cc54d19ac83e841926fbd888/MiniCPM5-2B_int4.litertlm}
+          - {model: SPARK, file: Spark-X2.6-1.7B/resolve/5ef9e51a82b1d2af3848d276431299c42261c3ed/Spark-X2.6-1.7B_int4-mlp.litertlm}
+          - {model: GEMMA, file: gemma-4-E2B-it-litert-lm/resolve/c6a1202a829ddd234650c1adaebfa7215c935c8b/gemma-4-E2B-it.litertlm}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -27,6 +34,9 @@ jobs:
           java-version: "25"
       - uses: gradle/actions/setup-gradle@v4
       - name: Install the model and ask it questions
-        run: ./gradlew :ai:test --tests '*ProbeTest'
+        run: |
+          mkdir -p "$RUNNER_TEMP/m"
+          curl -fsSL -o "$RUNNER_TEMP/m/model.litertlm" "https://huggingface.co/litert-community/${{ matrix.file }}"
+          GRASSYOS_PROBE="$RUNNER_TEMP/m/model.litertlm" ./gradlew :ai:test --tests '*ProbeTest'
         env:
           GRASSYOS_AI_MODEL: ${{ matrix.model }}
