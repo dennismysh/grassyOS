@@ -73,6 +73,17 @@ class KernelCallTest {
     }
 
     @Test
+    fun `con_edit starts from the given line and survives ctrl-c`() {
+        val len = put(0, "old line")
+        bios.type("\u001bU!\r")
+        assertEquals(9, call(8, 100, 50, 0, len))
+        assertEquals("old line!", String(mem.bytes, 100, 9))
+        bios.type("x\u0003")
+        assertEquals(Kernel.Errors.INTERRUPTED.toLong(), call(8, 100, 50, 0, len))
+        assertEquals(Kernel.Errors.BAD_POINTER.toLong(), call(8, 100, 50, 4090, 10))
+    }
+
+    @Test
     fun `exit ends the program through an exception`() {
         val e = assertFailsWith<Kernel.Exit> { call(0, 7) }
         assertEquals(7, e.code)

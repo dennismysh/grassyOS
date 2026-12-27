@@ -450,6 +450,8 @@ class Shell(
         line("CLS, ECHO, VER, HELP")
         line("DATE, TIME      show the date or the time")
         line("NAME [args]     run NAME.WASM or NAME.BAT")
+        line("EDIT file       write or change a text file")
+        line("BASIC file      turn NAME.BAS into NAME.WASM (BASIC: its words)")
         line("SORT [/R]       put lines in order")
         line("FIND \"text\"     keep lines with that text (/I /V /C)")
         line()

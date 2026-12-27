@@ -33,7 +33,7 @@ You typed: there
 | `spec/testdisks` | Disk images written by the model, with the scripts that made them and listings of their files. The Kotlin kernel must produce the same bytes. |
 | `kernel` | The kernel in plain Kotlin: GrassFS, the numbered system calls, the 86-DOS line editor, the shell, and the WebAssembly runner (Chasm). No Android code, so it builds and tests on any JDK. |
 | `app` | The Android app: a Compose terminal, and the hardware layer (screen and keyboard, share sheet as printer, clipboard as aux, a disk image file). |
-| `programs` | `grassy-rt`, the small Rust library a program uses to call the kernel, and the programs: HELLO, SORT, FIND, and SPIN and CHAIN for the tests. |
+| `programs` | `grassy-rt`, the small Rust library a program uses to call the kernel, and the programs: HELLO, SORT, FIND, EDIT, BASIC, and SPIN and CHAIN for the tests. `grassy-std` adds a heap and file helpers, and `basrt` is the library inside every compiled BASIC program. |
 | `reference/paterson-listings` | Tim Paterson's 1981 DOS listings, as transcribed by the Paterson Listings project, with their own licence and README. |
 
 ## Building
@@ -63,10 +63,48 @@ The programs (Rust with the `wasm32-unknown-unknown` target):
 
 ```
 cd programs
-cargo build --release --target wasm32-unknown-unknown
+./build.sh
 ```
 
-## Writing a program
+This also copies EDIT and BASIC into the kernel's resources. BASIC carries
+`basrt.wasm` inside it, so `basrt` has to be built first, which the script
+does.
+
+## Writing a program on the phone
+
+`EDIT` is a line editor after 86-DOS's EDLIN, and `BASIC` is a compiler that
+writes ordinary `.WASM` programs. Both run on grassyOS:
+
+```
+/> EDIT HI.BAS
+New file. Type ? for help, or . to stop adding lines.
+  1: FOR I = 1 TO 2
+  2: PRINT "Hi"; I
+  3: NEXT
+  4: .
+*E
+Saved 3 lines in HI.BAS
+
+/> BASIC HI
+Wrote HI.WASM, 30822 bytes
+
+/> HI
+Hi 1
+Hi 2
+```
+
+In EDIT, a line's number edits it: the "Copy all" key brings back the old
+text and "Copy to" goes up to a character. `BASIC` alone lists the language.
+Line numbers are optional. It has `SUB` and `FUNCTION` with their own
+variables, `SELECT CASE`, arrays, `DATA`, files (devices too, so
+`OPEN "PRN" FOR OUTPUT AS #1` works) and `SHELL`. Numbers are 64-bit floats,
+and names ending in `$` hold text. `SYS(n, a, b, c, d)` makes any kernel call.
+`LOCATE`, `COLOR`, `TIMER` and `SLEEP` use calls 49 to 53.
+
+A compiled program is the run-time library in `programs/basrt` with the
+program's own functions added, which is why the smallest is about 30 KB.
+
+## Writing a program in another language
 
 A grassyOS program is a WebAssembly module that imports one function,
 `grassy.syscall(n, a, b, c, d) -> i64`, exports its memory as `memory`, and

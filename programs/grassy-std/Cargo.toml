@@ -1,0 +1,8 @@
+[package]
+name = "grassy-std"
+version = "0.1.0"
+edition = "2021"
+description = "A heap and file helpers for grassyOS programs that need more than grassy-rt"
+
+[dependencies]
+grassy-rt = { path = "../grassy-rt" }
