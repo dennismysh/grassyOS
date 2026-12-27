@@ -16,7 +16,7 @@ class ProgramTest {
         val result = WasmRunner(kernel).run(StarterDisk.program("HELLO.WASM"), "hi there")
         assertEquals(WasmRunner.Result.Exited(0), result)
         assertEquals(
-            "Hello from grassyOS!\r\nKernel version 0.1\r\nYou typed: hi there\r\n",
+            "Hello from grassyOS!\r\nKernel version 0.2\r\nYou typed: hi there\r\n",
             bios.screen,
         )
     }

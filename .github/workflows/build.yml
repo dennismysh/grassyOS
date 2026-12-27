@@ -117,3 +117,34 @@ jobs:
         with:
           name: grassyOS-release-apk
           path: app/build/outputs/apk/release/app-release.apk
+
+  publish:
+    name: Publish the release
+    # A tag v0.2 publishes docs/releases/v0.2.md with the APK built from it:
+    # the one signed with the grassyOS key, or the debug one if there is no key.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [reference-model, kernel-and-app, signed-release]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check that the app's version is the tag's
+        run: grep -qF "versionName = \"${GITHUB_REF_NAME#v}\"" app/build.gradle.kts
+      - uses: actions/download-artifact@v4
+        with:
+          path: apks
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if [ -d apks/grassyOS-release-apk ]; then
+            apk="grassyOS-$version.apk"
+            mv apks/grassyOS-release-apk/app-release.apk "$apk"
+          else
+            apk="grassyOS-$version-debug.apk"
+            mv apks/grassyOS-debug-apk/app-debug.apk "$apk"
+          fi
+          gh release create "$GITHUB_REF_NAME" "$apk" --verify-tag \
+            --title "grassyOS $version" --notes-file "docs/releases/$GITHUB_REF_NAME.md"

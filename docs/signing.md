@@ -71,3 +71,10 @@ A phone that has a debug build installed needs one uninstall before the
 first signed release will install. Save the disk first with **Disk menu >
 Save disk image**, install the release APK, then use **Disk menu > Open disk
 image** to bring it back.
+
+## Publishing a release
+
+Raise `versionCode` and `versionName` in `app/build.gradle.kts` and `VERSION`
+in `Kernel.kt`, write the notes in `docs/releases/v0.2.md` (named after the
+tag), merge, then push the tag `v0.2`. CI publishes the release with the
+signed APK, or with the debug APK if the secrets are not set.

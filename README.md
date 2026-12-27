@@ -9,7 +9,7 @@ modules. The editing keys of 86-DOS's line input sit on a row above the
 keyboard.
 
 ```
-grassyOS 0.1
+grassyOS 0.2
 Shaped by 86-DOS 1.00, written by Tim Paterson in 1981.
 Type HELP for commands.
 
@@ -21,7 +21,7 @@ Water the plants
 
 /> hello there
 Hello from grassyOS!
-Kernel version 0.1
+Kernel version 0.2
 You typed: there
 ```
 
