@@ -3,6 +3,21 @@
 version = 4
 
 [[package]]
+name = "dos86"
+version = "0.1.0"
+dependencies = [
+ "grassy-rt",
+ "i8086",
+]
+
+[[package]]
+name = "dos86-disk"
+version = "0.1.0"
+dependencies = [
+ "i8086",
+]
+
+[[package]]
 name = "grassy-rt"
 version = "0.1.0"
 
@@ -12,6 +27,10 @@ version = "0.1.0"
 dependencies = [
  "grassy-rt",
 ]
+
+[[package]]
+name = "i8086"
+version = "0.1.0"
 
 [[package]]
 name = "spin"

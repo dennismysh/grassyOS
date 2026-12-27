@@ -25,11 +25,15 @@ pub mod call {
     pub const CON_LINE: i32 = 3;
     pub const CON_STATUS: i32 = 4;
     pub const VERSION: i32 = 5;
+    pub const AUX: i32 = 6;
+    pub const PRINT: i32 = 7;
     pub const OPEN: i32 = 16;
     pub const CLOSE: i32 = 17;
     pub const CREATE: i32 = 18;
     pub const READ: i32 = 19;
     pub const WRITE: i32 = 20;
+    pub const SEEK: i32 = 21;
+    pub const DELETE: i32 = 22;
     pub const ARGS: i32 = 31;
 }
 

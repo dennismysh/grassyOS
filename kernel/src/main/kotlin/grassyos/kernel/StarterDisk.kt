@@ -20,16 +20,18 @@ object StarterDisk {
           DIR           see what is here
           HELLO         run HELLO.WASM, the first grassyOS program
           HELLO hi      run it with a command line
+          86DOS         start the real 86-DOS of 1981 (EXIT leaves it)
           TYPE README.TXT
           HELP          every built-in command
 
     """.trimIndent().replace("\n", "\r\n")
 
-    /** Format [dev] and copy in README.TXT and HELLO.WASM. */
+    /** Format [dev] and copy in README.TXT and the programs. */
     fun create(dev: BlockDevice, time: Long): GrassFs {
         val fs = GrassFs.format(dev, GEOMETRY)
         fs.writeFile(listOf("README.TXT"), README.toByteArray(Charsets.UTF_8), time)
         fs.writeFile(listOf("HELLO.WASM"), program("HELLO.WASM"), time)
+        fs.writeFile(listOf("86DOS.WASM"), program("86DOS.WASM"), time)
         fs.flush()
         return fs
     }
