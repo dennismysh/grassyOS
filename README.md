@@ -114,7 +114,8 @@ its arguments, and `REM`, `PAUSE`, `ECHO ON/OFF`, `@`, `:LABEL`, `GOTO`,
 afterwards, with or without `CALL`, and an argument in quotes arrives without
 them.
 
-`AUTOEXEC.BAT` in the root runs at every start. New disks have one that shows
+`AUTOEXEC.BAT` in the root runs at every start. A disk image opened from
+outside asks first, until you say yes. New disks have one that shows
 the date, the time and `TODO.TXT`. On an older disk, make it with
 `ECHO @MORNING > /AUTOEXEC.BAT`: programs and batch files in
 `kernel/src/main/resources/grassyos/programs` run by name even when they are

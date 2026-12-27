@@ -45,14 +45,22 @@ class Shell(
         lastCode = 1
     }
 
-    /** Run until the console closes. */
-    fun run() {
+    /**
+     * Run until the console closes. A [newDisk], one that came from somewhere
+     * else, has its AUTOEXEC.BAT run only if the person agrees, since it can
+     * reach the clipboard and other hardware; [onTrusted] is called when they
+     * do.
+     */
+    fun run(newDisk: Boolean = false, onTrusted: () -> Unit = {}) {
         line("grassyOS ${versionString()}")
         line("Shaped by 86-DOS 1.00, written by Tim Paterson in 1981.")
         line("Type HELP for commands.")
         if (kernel.fs.stat(listOf(AUTOEXEC))?.isFolder == false) {
-            execute(AUTOEXEC)
-            kernel.flush()
+            if (!newDisk || agrees("This disk is new here. Run its AUTOEXEC.BAT? (Y/N) ")) {
+                if (newDisk) onTrusted()
+                execute(AUTOEXEC)
+                kernel.flush()
+            }
         }
         while (true) {
             // A Ctrl-C that came too late to stop anything is forgotten.
@@ -318,6 +326,20 @@ class Shell(
         val folder = path.dropLast(1)
         return path.isEmpty() ||
             (kernel.fs.isFolder(folder) && kernel.fs.list(folder).any { Kernel.wildcardMatch(path.last(), it.name) })
+    }
+
+    /** Ask a yes or no question. Ctrl-C and a closed console mean no. */
+    private fun agrees(question: String): Boolean {
+        bios.conOut(question)
+        while (true) {
+            val answer = when (kernel.readKey()) {
+                'Y'.code, 'y'.code -> true
+                'N'.code, 'n'.code, 3, -1 -> false
+                else -> continue
+            }
+            bios.conOut(if (answer) "Y\r\n" else "N\r\n")
+            return answer
+        }
     }
 
     private fun pause() {

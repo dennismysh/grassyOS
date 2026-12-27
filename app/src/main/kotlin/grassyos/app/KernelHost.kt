@@ -19,6 +19,9 @@ class KernelHost(private val context: Context) {
     val terminal = Terminal()
     private val diskFile = File(context.filesDir, "grassy.img")
 
+    /** Exists while the disk is one that was opened from outside and not yet trusted. */
+    private val newDiskMark = File(context.filesDir, "grassy.newdisk")
+
     private var device: FileBlockDevice? = null
     private var bios: AndroidBios? = null
     @Volatile
@@ -42,7 +45,7 @@ class KernelHost(private val context: Context) {
             }
             val sh = Shell(k)
             shell = sh
-            sh.run()
+            sh.run(newDisk = newDiskMark.exists(), onTrusted = { newDiskMark.delete() })
             dev.flush()
         }
     }
@@ -82,6 +85,7 @@ class KernelHost(private val context: Context) {
         stop()
         val incoming = File(context.cacheDir, "incoming.img")
         incoming.outputStream().use { input.copyTo(it) }
+        newDiskMark.createNewFile()
         incoming.copyTo(diskFile, overwrite = true)
         incoming.delete()
         terminal.write("\r\nDisk changed.\r\n".toByteArray())
@@ -91,6 +95,7 @@ class KernelHost(private val context: Context) {
     fun resetDisk() {
         stop()
         diskFile.delete()
+        newDiskMark.delete()
         terminal.write("\u000c".toByteArray())
         start()
     }

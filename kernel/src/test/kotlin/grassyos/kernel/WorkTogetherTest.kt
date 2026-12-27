@@ -280,6 +280,24 @@ class WorkTogetherTest {
     }
 
     @Test
+    fun `a disk from elsewhere asks before it runs AUTOEXEC`() {
+        var trusted = false
+        fun insert(answer: String): String {
+            val (kernel, bios) = freshKernel()
+            bios.type(answer)
+            bios.close()
+            Shell(kernel, ZoneOffset.UTC).run(newDisk = true, onTrusted = { trusted = true })
+            return bios.screen
+        }
+        for (no in listOf("n", "\u0003", "")) {
+            assertFalse("Nothing to do." in insert(no))
+            assertFalse(trusted)
+        }
+        assertContains(insert("xy"), "Nothing to do.")
+        assertTrue(trusted)
+    }
+
+    @Test
     fun `without AUTOEXEC the machine boots straight to the prompt`() {
         run("del autoexec.bat")
         assertContains(boot(), "Type HELP for commands.\n\n/> ")
