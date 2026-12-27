@@ -27,7 +27,8 @@ class TimeMachineTest {
     }
 
     private class Machine(folder: File, val fake: FakeBios) : Bios by fake {
-        override val timeMachine = TimeMachine(folder, fake.disk)
+        var beforeBack: () -> Unit = {}
+        override val timeMachine = TimeMachine(folder, fake.disk) { beforeBack() }
         val given = ArrayList<ByteArray>()
 
         override fun giveDisk(snapshot: TimeMachine.Snapshot?): Boolean {
@@ -118,6 +119,31 @@ class TimeMachineTest {
         kernel.syscall(17, h, 0, 0, 0, mem, "")
         assertContains(run("back"), "The disk is back to 1")
         assertFalse(exists("f.txt"))
+    }
+
+    @Test
+    fun `the machine hears of each back before the disk changes`() {
+        run("snap")
+        run("md later")
+        var told = 0
+        machine.beforeBack = {
+            told++
+            assertTrue(kernel.fs.stat(listOf("later")) != null, "still the old disk")
+        }
+        run("back", "back undo")
+        assertEquals(2, told)
+        machine.beforeBack = { throw java.io.IOException("full") }
+        assertContains(run("back"), "Could not write to storage")
+        assertTrue(exists("later"))
+    }
+
+    @Test
+    fun `time travel works in batch files and sets errorlevel`() {
+        put("t.bat", "@SNAP one\r\n@BACK nope\r\n@IF ERRORLEVEL 1 ECHO failed\r\n@BACK one\r\n@IF NOT ERRORLEVEL 1 ECHO worked\r\n")
+        val said = run("t")
+        assertContains(said, "failed")
+        assertContains(said, "worked")
+        assertContains(run("snaps > list.txt", "type list.txt"), "ONE")
     }
 
     @Test

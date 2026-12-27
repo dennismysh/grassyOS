@@ -11,7 +11,7 @@ object StarterDisk {
         label = "GRASSY",
     )
 
-    private val PROGRAMS = listOf("HELLO.WASM", "SNAKE.WASM")
+    private val PROGRAMS = listOf("HELLO.WASM", "SNAKE.WASM", "86DOS.WASM")
 
     val README = """
         Welcome to grassyOS.
@@ -22,6 +22,7 @@ object StarterDisk {
           DIR           see what is here
           HELLO         run HELLO.WASM, the first grassyOS program
           HELLO hi      run it with a command line
+          86DOS         start the real 86-DOS of 1981 (EXIT leaves it)
           TYPE README.TXT
           DIR | SORT    give one command's output to another
           DIR > A.TXT   save it in a file

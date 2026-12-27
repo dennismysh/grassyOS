@@ -27,6 +27,8 @@ pub mod call {
     pub const CON_LINE: i32 = 3;
     pub const CON_STATUS: i32 = 4;
     pub const VERSION: i32 = 5;
+    pub const AUX: i32 = 6;
+    pub const PRINT: i32 = 7;
     pub const CON_EDIT: i32 = 8;
     pub const OPEN: i32 = 16;
     pub const CLOSE: i32 = 17;

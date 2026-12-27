@@ -52,7 +52,7 @@ class KernelCallTest {
 
     @Test
     fun `find lists matches as 64-byte entries`() {
-        val len = put(0, "H*.WASM")
+        val len = put(0, "HEL*.WASM")
         assertEquals(0, call(24, 0, 0, len, 400))
         assertEquals("HELLO.WASM", String(mem.bytes, 400 + 24, mem.bytes[400 + 2].toInt()))
         assertEquals(FsError.NOT_FOUND.code.toLong(), call(24, 1, 0, 0, 400))
