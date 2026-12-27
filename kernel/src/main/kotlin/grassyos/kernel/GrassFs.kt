@@ -260,6 +260,7 @@ class GrassFs private constructor(private val dev: BlockDevice, val geometry: Ge
         val parent = folderCluster(parentPath)
         val e = findEntry(parent, name) ?: throw FsException(FsError.NOT_FOUND)
         if (e.isFolder) throw FsException(FsError.IS_A_FOLDER)
+        checkNotOpen(e)
         freeChain(e.firstCluster)
         markDeleted(e.slot)
     }
@@ -282,6 +283,7 @@ class GrassFs private constructor(private val dev: BlockDevice, val geometry: Ge
         if (src.isFolder && from.map(::foldName) == toParent.map(::foldName).take(from.size)) {
             throw FsException(FsError.BAD_PATH)
         }
+        checkNotOpen(src)
         if (fromParent.map(::foldName) == toParent.map(::foldName) && sameName(fromName, toName)) {
             writeEntry(src.slot, toName, src.attributes, src.firstCluster, src.size, src.time)
             return
@@ -319,14 +321,26 @@ class GrassFs private constructor(private val dev: BlockDevice, val geometry: Ge
 
     // ---------------------------------------------------------- open files
 
-    fun open(path: List<String>): OpenFile {
+    // An open file remembers its entry's slot and its clusters. Deleting,
+    // moving or emptying it underneath would leave those pointing at clusters
+    // another file may since have been given, so such calls are refused with
+    // IN_USE, and so is opening one file for writing twice.
+    private val openCount = HashMap<Long, Int>()
+    private val openForWriting = HashSet<Long>()
+
+    private fun checkNotOpen(e: Entry) {
+        if (e.slot in openCount) throw FsException(FsError.IN_USE)
+    }
+
+    fun open(path: List<String>, forWriting: Boolean = false): OpenFile {
         val e = lookupPath(path) ?: run {
             // Walk the parent so a missing folder reports correctly.
             folderCluster(splitLast(path).first)
             throw FsException(FsError.NOT_FOUND)
         }
         if (e.isFolder) throw FsException(FsError.IS_A_FOLDER)
-        return OpenFile(e)
+        if (forWriting && e.slot in openForWriting) throw FsException(FsError.IN_USE)
+        return OpenFile(e, forWriting)
     }
 
     /** Create a file, or empty an existing one, and open it for writing. */
@@ -337,6 +351,7 @@ class GrassFs private constructor(private val dev: BlockDevice, val geometry: Ge
         val existing = findEntry(parent, name)
         val entry = if (existing != null) {
             if (existing.isFolder) throw FsException(FsError.IS_A_FOLDER)
+            checkNotOpen(existing)
             freeChain(existing.firstCluster)
             writeEntry(existing.slot, existing.name, existing.attributes, 0, 0, time)
             existing.copy(firstCluster = 0, size = 0, time = time)
@@ -345,10 +360,20 @@ class GrassFs private constructor(private val dev: BlockDevice, val geometry: Ge
             writeEntry(slot, name, 0, 0, 0, time)
             Entry(name, 0, 0, 0, time, slot)
         }
-        return OpenFile(entry)
+        return OpenFile(entry, forWriting = true)
     }
 
-    inner class OpenFile internal constructor(private var entry: Entry) : AutoCloseable {
+    inner class OpenFile internal constructor(
+        private var entry: Entry,
+        private val forWriting: Boolean,
+    ) : AutoCloseable {
+        private var closed = false
+
+        init {
+            openCount.merge(entry.slot, 1, Int::plus)
+            if (forWriting) openForWriting += entry.slot
+        }
+
         private val clusters = ArrayList(chain(entry.firstCluster))
         var size: Long = entry.size
             private set
@@ -392,8 +417,17 @@ class GrassFs private constructor(private val dev: BlockDevice, val geometry: Ge
             return position
         }
 
-        /** Write the size and first cluster back to the folder entry. */
+        /** Write the entry and let go of the file. */
         fun close(time: Long? = null) {
+            save(time)
+            if (closed) return
+            closed = true
+            openCount.computeIfPresent(entry.slot) { _, n -> if (n == 1) null else n - 1 }
+            if (forWriting) openForWriting -= entry.slot
+        }
+
+        /** Write the size and first cluster back to the folder entry. */
+        fun save(time: Long? = null) {
             if (!dirty && time == null) return
             val first = clusters.firstOrNull() ?: 0L
             entry = entry.copy(firstCluster = first, size = size, time = time ?: entry.time)
@@ -495,6 +529,7 @@ enum class FsError(val code: Int) {
     BAD_PATH(-7),
     DISK_FULL(-8),
     BAD_DISK(-14),
+    IN_USE(-16),
 }
 
 class FsException(val error: FsError) : Exception(error.name)

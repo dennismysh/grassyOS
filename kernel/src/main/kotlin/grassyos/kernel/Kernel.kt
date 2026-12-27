@@ -11,7 +11,11 @@ package grassyos.kernel
  */
 class Kernel(val bios: Bios) {
     val fs: GrassFs = GrassFs.mount(bios.disk)
-    val console = LineEditor(bios)
+
+    /** The line editor. It reads keys through [readKey]. */
+    val console = LineEditor(object : Bios by bios {
+        override fun conIn(): Int = readKey()
+    })
 
     /** The current folder, as path components from the root. */
     var cwd: List<String> = emptyList()
@@ -20,11 +24,46 @@ class Kernel(val bios: Bios) {
     /** Everything with a device name: the standard devices, then the machine's own. */
     val devices: List<Device> = standardDevices(bios, console) + bios.devices
 
-    private class Handle(val stream: Stream, val canRead: Boolean, val canWrite: Boolean)
+    internal class Handle(val stream: Stream, val canRead: Boolean, val canWrite: Boolean)
 
-    private val handles = arrayOfNulls<Handle>(MAX_HANDLES)
-    private var findResults: List<GrassFs.Entry> = emptyList()
-    private var findIndex = 0
+    /** What one running program holds: its open files and its search. */
+    class ProgramState internal constructor() {
+        internal val handles = arrayOfNulls<Handle>(MAX_HANDLES)
+        internal var findResults: List<GrassFs.Entry> = emptyList()
+        internal var findIndex = 0
+    }
+
+    private var program = ProgramState()
+
+    /**
+     * Run [body] as a new program. It starts with no open files; the caller's
+     * are handed back afterwards. Whatever the new program left open is
+     * closed, or abandoned unless it [completed].
+     */
+    fun <T> asProgram(completed: (T) -> Boolean, body: () -> T): T {
+        val caller = program
+        program = ProgramState()
+        try {
+            var finished = false
+            try {
+                val result = body()
+                finished = completed(result)
+                return result
+            } finally {
+                closeAll(cutShort = !finished)
+            }
+        } finally {
+            program = caller
+        }
+    }
+
+    /** Runs other programs for call 32. The shell sets it. */
+    fun interface Launcher {
+        /** [mode] 0 runs a program by name, 1 a whole shell command line. */
+        fun launch(mode: Int, line: String): Long
+    }
+
+    var launcher: Launcher? = null
 
     /** Program memory as the kernel sees it during one call. */
     interface Memory {
@@ -48,6 +87,146 @@ class Kernel(val bios: Bios) {
 
         /** -14 is [FsError.BAD_DISK]. */
         const val DEVICE_FAILED = -15
+
+        /** -16 is [FsError.IN_USE]. */
+        const val END_OF_INPUT = -17
+        const val INTERRUPTED = -18
+        const val CRASHED = -19
+        const val NOT_A_PROGRAM = -20
+        const val TOO_DEEP = -21
+    }
+
+    // ------------------------------------------------------------- console
+
+    /** Where console output goes while it is redirected. */
+    fun interface Output {
+        fun write(bytes: ByteArray)
+    }
+
+    /** Collects what a command writes, for `>` and `|`. */
+    class Collector(private val limit: Long) : Output {
+        private val buffer = java.io.ByteArrayOutputStream()
+
+        /** True once something did not fit. */
+        var overflowed = false
+            private set
+
+        fun toByteArray(): ByteArray = buffer.toByteArray()
+
+        override fun write(bytes: ByteArray) {
+            if (buffer.size() + bytes.size > limit) {
+                overflowed = true
+                throw FsException(FsError.DISK_FULL)
+            }
+            buffer.write(bytes, 0, bytes.size)
+        }
+    }
+
+    /** Text a command reads in place of the keyboard, for `<` and `|`. */
+    class Source(private val bytes: ByteArray) {
+        private var at = 0
+
+        /** The next byte, or -1 at the end. */
+        internal fun key(): Int = if (at < bytes.size) bytes[at++].toInt() and 0xFF else -1
+
+        /**
+         * The next line without its line end, or null at the end. A line
+         * longer than [capacity] comes back in pieces, so nothing is lost.
+         */
+        internal fun line(capacity: Int): ByteArray? {
+            if (at >= bytes.size) return null
+            val start = at
+            var end = start
+            while (end < bytes.size && bytes[end] != LF) end++
+            val text = if (end > start && bytes[end - 1] == CR) end - 1 else end
+            if (text - start > capacity) {
+                at = start + capacity
+                return bytes.copyOfRange(start, at)
+            }
+            at = minOf(end + 1, bytes.size)
+            return bytes.copyOfRange(start, text)
+        }
+
+        private companion object {
+            const val CR = '\r'.code.toByte()
+            const val LF = '\n'.code.toByte()
+        }
+    }
+
+    private var output: Output? = null
+    private var input: Source? = null
+
+    /** Run [body] with its console output or input redirected; null leaves one as it is. */
+    fun <T> redirected(to: Output?, from: Source?, body: () -> T): T {
+        val savedOutput = output
+        val savedInput = input
+        if (to != null) output = to
+        if (from != null) input = from
+        try {
+            return body()
+        } finally {
+            output = savedOutput
+            input = savedInput
+        }
+    }
+
+    /** Console output: the screen, unless redirected. */
+    fun conOut(bytes: ByteArray) {
+        output?.write(bytes) ?: bios.conOut(bytes)
+    }
+
+    @Volatile
+    private var waitingForKey = false
+
+    @Volatile
+    private var interruptAsked = false
+
+    /** True once the machine is shutting down: every program and batch file must end. */
+    @Volatile
+    var closing = false
+        private set
+
+    /**
+     * Wait for a key from the real keyboard, never from redirected input.
+     * -1 means the console has closed. Throws [CtrlC] if Ctrl-C was asked for
+     * just before the wait began.
+     */
+    fun readKey(): Int {
+        waitingForKey = true
+        try {
+            if (closing) return -1
+            if (takeInterrupt()) throw CtrlC()
+            val k = bios.conIn()
+            if (k < 0) closing = true
+            return k
+        } finally {
+            waitingForKey = false
+        }
+    }
+
+    /**
+     * Note that Ctrl-C was asked for, from any thread. False means the kernel
+     * is waiting for a key, so Ctrl-C has to be sent as a key instead.
+     */
+    fun askInterrupt(): Boolean {
+        interruptAsked = true
+        // readKey sets waitingForKey before it looks at interruptAsked, so
+        // one side always sees the other.
+        if (!waitingForKey) return true
+        interruptAsked = false
+        return false
+    }
+
+    /** True if Ctrl-C was asked for since the last look. Always true while [closing]. */
+    fun takeInterrupt(): Boolean {
+        val asked = interruptAsked
+        interruptAsked = false
+        return asked || closing
+    }
+
+    /** Make everything that runs end, before a power-off. */
+    fun close() {
+        closing = true
     }
 
     // --------------------------------------------------------------- paths
@@ -110,6 +289,11 @@ class Kernel(val bios: Bios) {
             return file.seek(base + offset)
         }
 
+        /** Bring the folder entry up to date, for another program to read. */
+        fun save() {
+            if (writable) file.save()
+        }
+
         override fun close(abandoned: Boolean) = file.close(if (writable) bios.clock() else null)
     }
 
@@ -160,7 +344,7 @@ class Kernel(val bios: Bios) {
 
     /** Open an existing file, or a device. */
     fun open(path: List<String>, read: Boolean, write: Boolean): Stream {
-        val dev = device(path) ?: return DiskStream(fs.open(path), write)
+        val dev = device(path) ?: return DiskStream(fs.open(path, forWriting = write), write)
         if (read && !dev.canRead) throw DeviceException("${dev.name} cannot be read")
         if (write && !dev.canWrite) throw DeviceException("${dev.name} cannot be written to")
         return DeviceUse(interruptible { dev.open(read, write) })
@@ -249,22 +433,32 @@ class Kernel(val bios: Bios) {
     private fun dispatch(n: Int, a: Int, b: Int, c: Int, d: Int, mem: Memory, args: String): Long = when (n) {
         // exit(code)
         0 -> throw Exit(a)
-        // con_read(mode): mode 0 echoes the key, 1 does not
+        // con_read(mode): mode 0 echoes the key, 1 does not. Calls 1, 3 and 4
+        // follow < and |; at the end of that input 1 and 3 return END_OF_INPUT.
         1 -> {
-            val k = bios.conIn()
+            input?.let {
+                val b = it.key()
+                return if (b < 0) Errors.END_OF_INPUT.toLong() else b.toLong()
+            }
+            val k = readKey()
             if (k == 3 || k < 0) throw CtrlC()
-            if (a == 0) bios.conOut(byteArrayOf(k.toByte()))
+            if (a == 0) conOut(byteArrayOf(k.toByte()))
             k.toLong()
         }
         // con_write(pointer, length)
         2 -> {
             val bytes = mem.bytes(a, b)
-            bios.conOut(bytes)
+            conOut(bytes)
             bytes.size.toLong()
         }
         // con_line(pointer, capacity): an edited line, without its line end
         3 -> {
             if (b < 0 || a < 0 || a.toLong() + b > mem.size) throw BadPointer()
+            input?.let {
+                val line = it.line(b) ?: return Errors.END_OF_INPUT.toLong()
+                mem.put(a, line)
+                return line.size.toLong()
+            }
             val line = try {
                 console.readLine(b)
             } catch (e: LineEditor.Cancelled) {
@@ -275,8 +469,8 @@ class Kernel(val bios: Bios) {
             mem.put(a, line)
             line.size.toLong()
         }
-        // con_status()
-        4 -> if (bios.conStatus()) 1 else 0
+        // con_status(): 1 when calls 1 and 3 would not wait
+        4 -> if (input != null || bios.conStatus()) 1 else 0
         // version(): major * 65536 + minor
         5 -> VERSION
         // aux(sub, pointer, length): sub 0 reads the clipboard, 1 writes it
@@ -307,7 +501,7 @@ class Kernel(val bios: Bios) {
         // close(handle)
         17 -> {
             val h = handle(a) ?: return Errors.BAD_HANDLE.toLong()
-            handles[a] = null
+            program.handles[a] = null
             h.stream.close()
             0
         }
@@ -358,8 +552,8 @@ class Kernel(val bios: Bios) {
             0 -> {
                 val path = resolve(mem.string(b, c))
                 val (folder, pattern) = if (path.isEmpty() || fs.isFolder(path)) path to "*" else path.dropLast(1) to path.last()
-                findResults = fs.list(folder).filter { wildcardMatch(pattern, it.name) }
-                findIndex = 0
+                program.findResults = fs.list(folder).filter { wildcardMatch(pattern, it.name) }
+                program.findIndex = 0
                 nextFound(mem, d)
             }
             1 -> nextFound(mem, d)
@@ -428,26 +622,37 @@ class Kernel(val bios: Bios) {
             mem.put(a, bytes.copyOf(minOf(bytes.size, maxOf(b, 0))))
             bytes.size.toLong()
         }
-        // 32 exec, 33 set_vector, 34 memory: reserved after version 1
-        32, 33, 34 -> Errors.UNSUPPORTED.toLong()
+        // exec(mode, linePointer, lineLength): run another program and wait
+        // for it. Mode 0 takes a program or batch file name and its arguments,
+        // 1 a whole shell command line, with > and |. Returns the exit code's
+        // low 8 bits, or an error; INTERRUPTED means Ctrl-C ended it. The
+        // caller keeps its memory and open files. The current folder is shared.
+        32 -> {
+            val line = mem.string(b, c)
+            // What the caller has written so far is there for the other to read.
+            for (h in program.handles) (h?.stream as? DiskStream)?.save()
+            launcher?.launch(a, line) ?: Errors.UNSUPPORTED.toLong()
+        }
+        // 33 set_vector, 34 memory: reserved after version 1
+        33, 34 -> Errors.UNSUPPORTED.toLong()
         else -> Errors.BAD_CALL.toLong()
     }
 
-    private fun handle(h: Int): Handle? = handles.getOrNull(h)
+    private fun handle(h: Int): Handle? = program.handles.getOrNull(h)
 
     private fun addHandle(h: Handle): Long {
-        val slot = handles.indexOfFirst { it == null }
+        val slot = program.handles.indexOfFirst { it == null }
         if (slot < 0) {
             h.stream.close(abandoned = true)
             return Errors.TOO_MANY_OPEN.toLong()
         }
-        handles[slot] = h
+        program.handles[slot] = h
         return slot.toLong()
     }
 
     private fun nextFound(mem: Memory, pointer: Int): Long {
-        if (findIndex >= findResults.size) return FsError.NOT_FOUND.code.toLong()
-        mem.put(pointer, record(findResults[findIndex++]))
+        if (program.findIndex >= program.findResults.size) return FsError.NOT_FOUND.code.toLong()
+        mem.put(pointer, record(program.findResults[program.findIndex++]))
         return 0
     }
 
@@ -471,6 +676,7 @@ class Kernel(val bios: Bios) {
      */
     fun closeAll(cutShort: Boolean = false) {
         var failure: Exception? = null
+        val handles = program.handles
         for (i in handles.indices) {
             val h = handles[i] ?: continue
             handles[i] = null

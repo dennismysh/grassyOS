@@ -21,20 +21,38 @@ object StarterDisk {
           HELLO         run HELLO.WASM, the first grassyOS program
           HELLO hi      run it with a command line
           TYPE README.TXT
+          DIR | SORT    give one command's output to another
+          DIR > A.TXT   save it in a file
           HELP          every built-in command
+
+        AUTOEXEC.BAT runs each time grassyOS starts. It shows the date, the
+        time and your list in TODO.TXT. To add to the list, type:
+
+          ECHO Water the plants >> TODO.TXT
 
     """.trimIndent().replace("\n", "\r\n")
 
-    /** Format [dev] and copy in README.TXT and HELLO.WASM. */
+    /** Format [dev] and copy in README.TXT, HELLO.WASM and AUTOEXEC.BAT. */
     fun create(dev: BlockDevice, time: Long): GrassFs {
         val fs = GrassFs.format(dev, GEOMETRY)
         fs.writeFile(listOf("README.TXT"), README.toByteArray(Charsets.UTF_8), time)
         fs.writeFile(listOf("HELLO.WASM"), program("HELLO.WASM"), time)
+        fs.writeFile(listOf("AUTOEXEC.BAT"), program("MORNING.BAT"), time)
         fs.flush()
         return fs
     }
 
-    fun program(name: String): ByteArray =
-        StarterDisk::class.java.getResourceAsStream("/grassyos/programs/$name")?.use { it.readBytes() }
-            ?: error("missing built-in program $name")
+    fun program(name: String): ByteArray = builtIn(name) ?: error("missing built-in program $name")
+
+    /**
+     * A program or batch file that comes with the kernel, or null. The shell
+     * runs these when the disk has none of that name, so they also reach
+     * disks made before they existed.
+     */
+    fun builtIn(name: String): ByteArray? {
+        if (!name.matches(BUILT_IN_NAME)) return null
+        return StarterDisk::class.java.getResourceAsStream("/grassyos/programs/${name.uppercase()}")?.use { it.readBytes() }
+    }
+
+    private val BUILT_IN_NAME = Regex("[A-Za-z0-9_-]+\\.[A-Za-z]+")
 }

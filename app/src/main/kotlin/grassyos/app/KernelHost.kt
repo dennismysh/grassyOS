@@ -23,8 +23,6 @@ class KernelHost(private val context: Context) {
     private var bios: AndroidBios? = null
     @Volatile
     private var shell: Shell? = null
-    @Volatile
-    private var kernel: Kernel? = null
     private var worker: Thread? = null
 
     @Synchronized
@@ -42,7 +40,6 @@ class KernelHost(private val context: Context) {
                 b.conOut("This disk is not a GrassFS disk. Use Reset disk in the menu.\r\n".toByteArray())
                 return@thread
             }
-            kernel = k
             val sh = Shell(k)
             shell = sh
             sh.run()
@@ -54,13 +51,12 @@ class KernelHost(private val context: Context) {
     @Synchronized
     fun stop() {
         bios?.close()
-        interrupt()
+        shell?.shutdown()
         worker?.join(5_000)
         device?.flush()
         device?.close()
         worker = null
         shell = null
-        kernel = null
         bios = null
         device = null
     }
@@ -69,16 +65,9 @@ class KernelHost(private val context: Context) {
 
     fun keys(bytes: ByteArray) = bios?.keys(bytes)
 
-    /** Ctrl-C: stop a running program or a device in use, or cancel the line being typed. */
+    /** Ctrl-C: stop a running program, batch file or device, or cancel the line being typed. */
     fun ctrlC() {
-        if (!interrupt()) key(3)
-    }
-
-    /** Stop the running program and any device in use. False when idle. */
-    private fun interrupt(): Boolean {
-        val program = shell?.runner?.interrupt() == true
-        val device = kernel?.interruptDevice() == true
-        return program || device
+        if (shell?.interrupt() != true) key(3)
     }
 
     fun flush() = device?.flush()

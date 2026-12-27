@@ -3,11 +3,32 @@
 version = 4
 
 [[package]]
+name = "chain"
+version = "0.1.0"
+dependencies = [
+ "grassy-rt",
+]
+
+[[package]]
+name = "find"
+version = "0.1.0"
+dependencies = [
+ "grassy-rt",
+]
+
+[[package]]
 name = "grassy-rt"
 version = "0.1.0"
 
 [[package]]
 name = "hello"
+version = "0.1.0"
+dependencies = [
+ "grassy-rt",
+]
+
+[[package]]
+name = "sort"
 version = "0.1.0"
 dependencies = [
  "grassy-rt",

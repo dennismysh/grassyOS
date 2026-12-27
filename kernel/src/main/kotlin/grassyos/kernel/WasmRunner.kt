@@ -8,7 +8,9 @@ import io.github.charlietap.chasm.embedding.interrupt
 import io.github.charlietap.chasm.embedding.invoke
 import io.github.charlietap.chasm.embedding.module
 import io.github.charlietap.chasm.embedding.shapes.ChasmResult
+import io.github.charlietap.chasm.embedding.shapes.Function
 import io.github.charlietap.chasm.embedding.shapes.Import
+import io.github.charlietap.chasm.embedding.shapes.Module
 import io.github.charlietap.chasm.embedding.shapes.Store
 import io.github.charlietap.chasm.embedding.store
 import io.github.charlietap.chasm.embedding.validate
@@ -37,13 +39,13 @@ class WasmRunner(private val kernel: Kernel) {
         data object Interrupted : Result
         data class Crashed(val reason: String) : Result
         data class NotAProgram(val reason: String) : Result
+
+        /** Refused: too many programs are already running inside each other. */
+        data object TooDeep : Result
     }
 
     @Volatile
     private var running: Store? = null
-
-    @Volatile
-    private var interruptAsked = false
 
     private val i32 = ValueType.Number(NumberType.I32)
     private val syscallType = FunctionType(
@@ -51,6 +53,10 @@ class WasmRunner(private val kernel: Kernel) {
         ResultType(listOf(ValueType.Number(NumberType.I64))),
     )
 
+    /**
+     * Run a program to its end. A program can start another one through call
+     * 32, so this can run inside itself; Ctrl-C reaches the innermost one.
+     */
     fun run(bytes: ByteArray, args: String): Result {
         val decoded = when (val r = module(bytes)) {
             is ChasmResult.Success -> r.result
@@ -92,34 +98,61 @@ class WasmRunner(private val kernel: Kernel) {
             },
         )
 
-        val inst = when (val r = instance(store, validated, listOf(Import("grassy", "syscall", syscall)))) {
-            is ChasmResult.Success -> r.result
-            is ChasmResult.Error -> return Result.NotAProgram(r.error.error)
-        }
-
-        interruptAsked = false
+        val caller = running
         running = store
-        var finished = false
         try {
-            val result = when (val r = invoke(store, inst, "_start")) {
-                is ChasmResult.Success -> Result.Exited(0)
-                is ChasmResult.Error -> when (val code = exitCode) {
-                    null -> if (ctrlC || interruptAsked) Result.Interrupted else Result.Crashed(r.error.error)
-                    else -> Result.Exited(code)
-                }
+            return kernel.asProgram({ it is Result.Exited }) {
+                start(store, validated, syscall, { exitCode }, { ctrlC })
             }
-            finished = result is Result.Exited
-            return result
         } finally {
-            running = null
-            kernel.closeAll(cutShort = !finished)
+            running = caller
         }
     }
 
-    /** Stop the running program, as Ctrl-C did in 86-DOS. Safe from any thread. */
-    fun interrupt(): Boolean {
+    /** Run [body] for a program that waits meanwhile, out of reach of [interrupt]. */
+    fun <T> waiting(body: () -> T): T {
+        val caller = running
+        running = null
+        try {
+            return body()
+        } finally {
+            running = caller
+        }
+    }
+
+    private fun start(
+        store: Store,
+        module: Module,
+        syscall: Function,
+        exitCode: () -> Int?,
+        ctrlC: () -> Boolean,
+    ): Result {
+        fun ended(otherwise: Result): Result = when (val code = exitCode()) {
+            // Both sides of the "or" must run: a stop asked for from another
+            // thread is used up here, so it does not reach the caller too.
+            null -> if (kernel.takeInterrupt() or ctrlC()) Result.Interrupted else otherwise
+            else -> Result.Exited(code)
+        }
+        val inst = when (val r = instance(store, module, listOf(Import("grassy", "syscall", syscall)))) {
+            is ChasmResult.Success -> r.result
+            is ChasmResult.Error -> return ended(Result.NotAProgram(r.error.error))
+        }
+        return when (val r = invoke(store, inst, "_start")) {
+            is ChasmResult.Success -> Result.Exited(0)
+            is ChasmResult.Error -> ended(Result.Crashed(r.error.error))
+        }
+    }
+
+    /**
+     * Stop the running program, as Ctrl-C did in 86-DOS. Safe from any thread.
+     * False when none runs, or when it waits for a key: then Ctrl-C has to be
+     * sent as a key.
+     */
+    fun interrupt(): Boolean = running != null && kernel.askInterrupt() && stopRunning()
+
+    /** Stop the innermost running program without asking the kernel first. */
+    internal fun stopRunning(): Boolean {
         val store = running ?: return false
-        interruptAsked = true
         return when (val r = interrupt(store)) {
             is ChasmResult.Success -> r.result
             is ChasmResult.Error -> false

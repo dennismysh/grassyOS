@@ -13,6 +13,12 @@ grassyOS 0.1
 Shaped by 86-DOS 1.00, written by Tim Paterson in 1981.
 Type HELP for commands.
 
+Sunday 2026-12-27
+08:30
+
+To do:
+Water the plants
+
 /> hello there
 Hello from grassyOS!
 Kernel version 0.1
@@ -27,7 +33,7 @@ You typed: there
 | `spec/testdisks` | Disk images written by the model, with the scripts that made them and listings of their files. The Kotlin kernel must produce the same bytes. |
 | `kernel` | The kernel in plain Kotlin: GrassFS, the numbered system calls, the 86-DOS line editor, the shell, and the WebAssembly runner (Chasm). No Android code, so it builds and tests on any JDK. |
 | `app` | The Android app: a Compose terminal, and the hardware layer (screen and keyboard, share sheet as printer, clipboard as aux, a disk image file). |
-| `programs` | `grassy-rt`, the small Rust library a program uses to call the kernel, and the HELLO and SPIN programs. |
+| `programs` | `grassy-rt`, the small Rust library a program uses to call the kernel, and the programs: HELLO, SORT, FIND, and SPIN and CHAIN for the tests. |
 | `reference/paterson-listings` | Tim Paterson's 1981 DOS listings, as transcribed by the Paterson Listings project, with their own licence and README. |
 
 ## Building
@@ -85,6 +91,38 @@ and return it from the hardware layer's `Bios.devices`. A program opens a
 device with the ordinary open call. To send a request and read the answer, it
 opens the device for both, writes, then reads. Error -15 means the device
 could not do what was asked.
+
+## Programs that work together
+
+Every command can write to a file or device, read from one, or pass its
+output to the next command:
+
+```
+/> DIR > LIST.TXT                 save the output (>> adds to the end)
+/> SORT < NAMES.TXT > NAMES.TXT   sort a file into itself
+/> TYPE NAMES.TXT | FIND "an" | SORT
+```
+
+Output meant for a file is kept in memory until the command ends, so a
+command never sees its own half-written output, and a full disk leaves the
+old file as it was. In "quotes", or after `^`, the signs are plain text.
+
+A `.BAT` file holds commands to run in order, with `%1` to `%9` and `%*` for
+its arguments, and `REM`, `PAUSE`, `ECHO ON/OFF`, `@`, `:LABEL`, `GOTO`,
+`SHIFT`, `CALL`, `EXIT code` and `IF [NOT] EXIST file`, `ERRORLEVEL n` or
+`"a"=="b"`. Unlike in DOS, a batch file that runs another one carries on
+afterwards, with or without `CALL`, and an argument in quotes arrives without
+them.
+
+`AUTOEXEC.BAT` in the root runs at every start. New disks have one that shows
+the date, the time and `TODO.TXT`. On an older disk, make it with
+`ECHO @MORNING > /AUTOEXEC.BAT`: programs and batch files in
+`kernel/src/main/resources/grassyos/programs` run by name even when they are
+not on the disk.
+
+A program runs another one with call 32 (`exec` and `shell` in `grassy-rt`).
+It keeps its memory and open files while it waits, and gets back the exit
+code. Ctrl-C ends the innermost program, or a whole batch file.
 
 ## Credits
 

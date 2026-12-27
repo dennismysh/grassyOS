@@ -31,6 +31,17 @@ pub mod call {
     pub const READ: i32 = 19;
     pub const WRITE: i32 = 20;
     pub const ARGS: i32 = 31;
+    pub const EXEC: i32 = 32;
+}
+
+pub mod error {
+    /// Input redirected with `<` or `|` has no more to read.
+    pub const END_OF_INPUT: i64 = -17;
+    /// Ctrl-C ended a program started with `exec` or `shell`.
+    pub const INTERRUPTED: i64 = -18;
+    pub const CRASHED: i64 = -19;
+    pub const NOT_A_PROGRAM: i64 = -20;
+    pub const TOO_DEEP: i64 = -21;
 }
 
 /// End the program with a status code. Does not return.
@@ -45,7 +56,9 @@ pub fn write(bytes: &[u8]) -> i64 {
     syscall(call::CON_WRITE, bytes.as_ptr() as i32, bytes.len() as i32, 0, 0)
 }
 
-/// Read an edited line from the console into `buf`. Returns its length.
+/// Read a line from the console into `buf`. Returns its length, or
+/// `error::END_OF_INPUT` when redirected input has ended. A redirected line
+/// longer than `buf` comes in pieces.
 pub fn read_line(buf: &mut [u8]) -> i64 {
     syscall(call::CON_LINE, buf.as_mut_ptr() as i32, buf.len() as i32, 0, 0)
 }
@@ -54,6 +67,17 @@ pub fn read_line(buf: &mut [u8]) -> i64 {
 /// which can be more than `buf` holds.
 pub fn args(buf: &mut [u8]) -> i64 {
     syscall(call::ARGS, buf.as_mut_ptr() as i32, buf.len() as i32, 0, 0)
+}
+
+/// Run another program or batch file, given as its name and arguments, and
+/// wait for it. Returns its exit code (0 to 255) or an error.
+pub fn exec(line: &[u8]) -> i64 {
+    syscall(call::EXEC, 0, line.as_ptr() as i32, line.len() as i32, 0)
+}
+
+/// Run a whole shell command line, with `>` and `|` if you like.
+pub fn shell(line: &[u8]) -> i64 {
+    syscall(call::EXEC, 1, line.as_ptr() as i32, line.len() as i32, 0)
 }
 
 /// Kernel version as major * 65536 + minor.
