@@ -68,6 +68,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         // One kernel per process, so it keeps running when the screen rotates.
         host = running ?: KernelHost(applicationContext).also { running = it }
+        host.activity.attach(this)
         host.start()
         setContent { GrassyScreen(host) }
     }
@@ -81,6 +82,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        host.activity.detach(this)
         if (isFinishing) {
             host.stop()
             running = null
