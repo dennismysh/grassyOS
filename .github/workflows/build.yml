@@ -15,10 +15,8 @@ jobs:
         with:
           ghc-version: "9.4"
       - name: Build the model
-        run: |
-          cd spec/haskell
-          cabal update
-          cabal build exe:grassfs
+        # The setup step above has already fetched the package list.
+        run: cd spec/haskell && cabal build exe:grassfs
       - name: Properties
         run: cd spec/haskell && cabal run -v0 grassfs -- test
       - name: Test disks match the model
