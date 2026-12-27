@@ -146,5 +146,12 @@ jobs:
             apk="grassyOS-$version-debug.apk"
             mv apks/grassyOS-debug-apk/app-debug.apk "$apk"
           fi
-          gh release create "$GITHUB_REF_NAME" "$apk" --verify-tag \
-            --title "grassyOS $version" --notes-file "docs/releases/$GITHUB_REF_NAME.md"
+          about=(--title "grassyOS $version" --notes-file "docs/releases/$GITHUB_REF_NAME.md")
+          # The release exists already when the tag was made on GitHub's
+          # release page.
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$apk" --clobber
+            gh release edit "$GITHUB_REF_NAME" "${about[@]}"
+          else
+            gh release create "$GITHUB_REF_NAME" "$apk" --verify-tag "${about[@]}"
+          fi
