@@ -435,6 +435,7 @@ class Shell(
         line("CD [folder]     change or show the current folder")
         line("PRINT file      send a file to the share sheet")
         line("DEVICES         hardware you can use like files")
+        line("SNAKE           play a game")
         line("CLS, ECHO, VER, HELP")
         line("DATE, TIME      show the date or the time")
         line("NAME [args]     run NAME.WASM or NAME.BAT")

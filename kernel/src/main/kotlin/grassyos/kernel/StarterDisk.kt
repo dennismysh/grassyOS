@@ -11,6 +11,8 @@ object StarterDisk {
         label = "GRASSY",
     )
 
+    private val PROGRAMS = listOf("HELLO.WASM", "SNAKE.WASM")
+
     val README = """
         Welcome to grassyOS.
 
@@ -23,6 +25,7 @@ object StarterDisk {
           TYPE README.TXT
           DIR | SORT    give one command's output to another
           DIR > A.TXT   save it in a file
+          SNAKE         play a game: swipe or use the arrow keys
           HELP          every built-in command
 
         AUTOEXEC.BAT runs each time grassyOS starts. It shows the date, the
@@ -32,11 +35,11 @@ object StarterDisk {
 
     """.trimIndent().replace("\n", "\r\n")
 
-    /** Format [dev] and copy in README.TXT, HELLO.WASM and AUTOEXEC.BAT. */
+    /** Format [dev] and copy in README.TXT, the programs and AUTOEXEC.BAT. */
     fun create(dev: BlockDevice, time: Long): GrassFs {
         val fs = GrassFs.format(dev, GEOMETRY)
         fs.writeFile(listOf("README.TXT"), README.toByteArray(Charsets.UTF_8), time)
-        fs.writeFile(listOf("HELLO.WASM"), program("HELLO.WASM"), time)
+        for (name in PROGRAMS) fs.writeFile(listOf(name), program(name), time)
         fs.writeFile(listOf("AUTOEXEC.BAT"), program("MORNING.BAT"), time)
         fs.flush()
         return fs

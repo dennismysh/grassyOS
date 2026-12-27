@@ -35,14 +35,19 @@ class Kernel(val bios: Bios) {
 
     private var program = ProgramState()
 
+    /** How many programs run inside each other. */
+    private var programsRunning = 0
+
     /**
      * Run [body] as a new program. It starts with no open files; the caller's
      * are handed back afterwards. Whatever the new program left open is
-     * closed, or abandoned unless it [completed].
+     * closed, or abandoned unless it [completed]. After the outermost one the
+     * screen goes back to plain text; a caller still running keeps its screen.
      */
     fun <T> asProgram(completed: (T) -> Boolean, body: () -> T): T {
         val caller = program
         program = ProgramState()
+        programsRunning++
         try {
             var finished = false
             try {
@@ -50,9 +55,15 @@ class Kernel(val bios: Bios) {
                 finished = completed(result)
                 return result
             } finally {
+                if (programsRunning == 1) {
+                    if (!finished) bios.silence()
+                    bios.pixelScreen?.stop()
+                    bios.textScreen?.endProgram()
+                }
                 closeAll(cutShort = !finished)
             }
         } finally {
+            programsRunning--
             program = caller
         }
     }
@@ -635,7 +646,94 @@ class Kernel(val bios: Bios) {
         }
         // 33 set_vector, 34 memory: reserved after version 1
         33, 34 -> Errors.UNSUPPORTED.toLong()
+        // screen_size(): columns * 65536 + rows
+        48 -> {
+            val s = bios.textScreen ?: return Errors.UNSUPPORTED.toLong()
+            s.columns * 65536L + s.rows
+        }
+        // cursor(sub, column, row): sub 0 moves it, counting from 0 at the
+        // top left; 1 returns column * 65536 + row; 2 hides it; 3 shows it
+        49 -> {
+            val s = bios.textScreen ?: return Errors.UNSUPPORTED.toLong()
+            when (a) {
+                0 -> s.moveTo(b, c)
+                1 -> return s.cursor().let { (column, row) -> column * 65536L + row }
+                2 -> s.showCursor(false)
+                3 -> s.showCursor(true)
+                else -> return Errors.BAD_CALL.toLong()
+            }
+            0
+        }
+        // color(foreground, background): 0 to 15 as in Palette, or -1 for the
+        // screen's own color
+        50 -> {
+            val s = bios.textScreen ?: return Errors.UNSUPPORTED.toLong()
+            if (a !in -1..15 || b !in -1..15) return Errors.BAD_CALL.toLong()
+            s.color(a, b)
+            0
+        }
+        // erase_line(): from the cursor to the end of its line. A form feed
+        // (12) written to the console clears the whole screen.
+        51 -> {
+            val s = bios.textScreen ?: return Errors.UNSUPPORTED.toLong()
+            s.eraseLine()
+            0
+        }
+        // clock(sub): sub 0 is milliseconds from a fixed moment, for timing;
+        // 1 is seconds since 1980-01-01 00:00 UTC
+        52 -> when (a) {
+            0 -> bios.ticks()
+            1 -> bios.clock()
+            else -> Errors.BAD_CALL.toLong()
+        }
+        // sleep(milliseconds, wake): with wake 1, a key ends the wait early.
+        // Returns 1 when a key is waiting, else 0
+        53 -> {
+            sleep(a.toLong(), wake = b != 0)
+            if (input != null || bios.conStatus()) 1 else 0
+        }
+        // pixels(width, height): show pictures of this size, up to 320 by
+        // 320, starting with black; 0, 0 goes back to text
+        54 -> {
+            val s = bios.pixelScreen ?: return Errors.UNSUPPORTED.toLong()
+            when {
+                a == 0 && b == 0 -> s.stop()
+                a in 1..PixelScreen.MAX_SIDE && b in 1..PixelScreen.MAX_SIDE -> s.start(a, b)
+                else -> return Errors.BAD_CALL.toLong()
+            }
+            0
+        }
+        // draw(pointer, length): a whole picture, one byte for each pixel from
+        // the top left, row by row, holding a color from 0 to 15
+        55 -> {
+            val s = bios.pixelScreen ?: return Errors.UNSUPPORTED.toLong()
+            val now = s.picture
+            if (now == null || b != now.width * now.height) return Errors.BAD_CALL.toLong()
+            s.draw(mem.bytes(a, b))
+            0
+        }
+        // sound(hertz, milliseconds): play a tone after those already waiting,
+        // and return at once. 0 hertz is a rest; 0, 0 silences everything
+        56 -> {
+            if ((a != 0 && a !in 20..20_000) || b !in 0..10_000) return Errors.BAD_CALL.toLong()
+            if (b > 0) bios.play(Tone(a, b)) else if (a == 0) bios.silence()
+            0
+        }
         else -> Errors.BAD_CALL.toLong()
+    }
+
+    /** Wait [millis], or with [wake] until a key is waiting. Ctrl-C ends the program. */
+    private fun sleep(millis: Long, wake: Boolean) {
+        val end = bios.ticks() + millis
+        while (true) {
+            // The flag stays set: WasmRunner uses it up when the program ends.
+            if (interruptAsked || closing) throw CtrlC()
+            if (wake && input != null) return
+            val left = end - bios.ticks()
+            if (left <= 0) return
+            val step = minOf(left, STOP_CHECK_MILLIS)
+            if (!wake) Thread.sleep(step) else if (bios.waitKey(step)) return
+        }
     }
 
     private fun handle(h: Int): Handle? = program.handles.getOrNull(h)
@@ -699,6 +797,10 @@ class Kernel(val bios: Bios) {
         /** The attribute bit that marks a device in a stat record. */
         const val DEVICE = 0x40
         private const val PIECE = 4096
+
+        /** How often a waiting call looks for Ctrl-C. */
+        private const val STOP_CHECK_MILLIS = 50L
+
         const val VERSION = 0x0000_0001L // 0.1
 
         /** `?` matches one character and `*` any run, ignoring ASCII case. */

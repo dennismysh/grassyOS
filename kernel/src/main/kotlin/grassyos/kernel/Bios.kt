@@ -42,6 +42,32 @@ interface Bios {
      */
     val columns: Int get() = 80
 
+    /** The screen, for programs that place the cursor or use color. */
+    val textScreen: TextScreen? get() = null
+
+    /** The screen for programs that draw pictures. */
+    val pixelScreen: PixelScreen? get() = null
+
+    /** Play [tone] after those already waiting, without waiting for it. */
+    fun play(tone: Tone) {}
+
+    /** Stop the sound and forget the tones still waiting. */
+    fun silence() {}
+
+    /** Milliseconds from a fixed moment. Never goes backwards. */
+    fun ticks(): Long = System.nanoTime() / 1_000_000
+
+    /** Wait up to [millis] for a key, without taking it. True when one is waiting. */
+    fun waitKey(millis: Long): Boolean {
+        val end = ticks() + millis
+        while (!conStatus()) {
+            val left = end - ticks()
+            if (left <= 0) return false
+            Thread.sleep(minOf(left, 5))
+        }
+        return true
+    }
+
     companion object {
         /** 1980-01-01 00:00 UTC in Unix seconds. */
         const val EPOCH_1980_UNIX = 315_532_800L

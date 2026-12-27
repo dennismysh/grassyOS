@@ -9,8 +9,9 @@ import android.os.Looper
 import grassyos.kernel.Bios
 import grassyos.kernel.BlockDevice
 import grassyos.kernel.Device
+import grassyos.kernel.Tone
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.LinkedBlockingDeque
 import java.util.concurrent.TimeUnit
 
 /**
@@ -24,11 +25,14 @@ class AndroidBios(
     override val disk: BlockDevice,
     override val devices: List<Device> = emptyList(),
 ) : Bios {
-    private val keys = LinkedBlockingQueue<Int>()
+    private val keys = LinkedBlockingDeque<Int>()
     @Volatile
     private var closed = false
 
-    override val columns: Int get() = terminal.columns
+    override val columns: Int get() = terminal.screen.columns
+    override val textScreen get() = terminal.screen
+    override val pixelScreen get() = terminal.pixels
+    private val speaker = Speaker()
     private val main = Handler(Looper.getMainLooper())
 
     /** Called by the screen for every key. */
@@ -49,10 +53,22 @@ class AndroidBios(
 
     override fun conIn(): Int = if (closed) -1 else keys.take()
 
-    override fun conOut(bytes: ByteArray, offset: Int, length: Int) {
-        val copy = bytes.copyOfRange(offset, offset + length)
-        main.post { terminal.write(copy) }
+    override fun waitKey(millis: Long): Boolean {
+        if (closed) return true
+        // Only the kernel thread takes keys, so putting this one back at the
+        // front keeps them in order.
+        val k = keys.poll(millis, TimeUnit.MILLISECONDS) ?: return false
+        keys.putFirst(k)
+        return true
     }
+
+    override fun conOut(bytes: ByteArray, offset: Int, length: Int) {
+        terminal.screen.write(bytes, offset, length)
+    }
+
+    override fun play(tone: Tone) = speaker.play(tone)
+
+    override fun silence() = speaker.silence()
 
     override fun print(text: String) {
         main.post {

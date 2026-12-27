@@ -25,7 +25,7 @@ class ShellTest {
         assertContains(screen, "/> ")
         assertContains(screen, "README.TXT")
         assertContains(screen, "HELLO.WASM")
-        assertContains(screen, "3 file(s)")
+        assertContains(screen, "4 file(s)")
     }
 
     @Test
