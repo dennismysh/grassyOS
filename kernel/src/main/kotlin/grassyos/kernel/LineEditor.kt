@@ -27,7 +27,13 @@ class LineEditor(private val bios: Bios) {
     /** Thrown when the console has closed, as when the app shuts down. */
     class Closed : Exception("console closed")
 
-    fun readLine(capacity: Int): ByteArray {
+    /** True when Ctrl-Z, not Enter, ended the last line read. */
+    var endedByCtrlZ = false
+        private set
+
+    /** Read a line. With [ctrlZEnds], Ctrl-Z ends it too, as the end of a file. */
+    fun readLine(capacity: Int, ctrlZEnds: Boolean = false): ByteArray {
+        endedByCtrlZ = false
         val line = ArrayList<Byte>()
         var t = 0
         var insert = false
@@ -69,6 +75,11 @@ class LineEditor(private val bios: Bios) {
                     val out = line.toByteArray()
                     template = out
                     return out
+                }
+                k == 26 && ctrlZEnds -> {
+                    echo("^Z\r\n")
+                    endedByCtrlZ = true
+                    return line.toByteArray()
                 }
                 k == 10 -> Unit
                 k == 8 || k == 127 -> backspace()

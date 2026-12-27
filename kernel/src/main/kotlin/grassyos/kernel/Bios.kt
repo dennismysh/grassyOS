@@ -30,6 +30,9 @@ interface Bios {
 
     val disk: BlockDevice
 
+    /** Hardware this machine has beyond the standard devices, by file name. */
+    val devices: List<Device> get() = emptyList()
+
     /** Seconds since 1980-01-01 00:00 UTC, the epoch of 86-DOS dates. */
     fun clock(): Long
 

@@ -68,6 +68,28 @@ exports `_start`. `n` is the call number; results of zero or more mean
 success, negative results are error codes. See `programs/grassy-rt` and the
 call table in `kernel/src/main/kotlin/grassyos/kernel/Kernel.kt`.
 
+## Hardware as files
+
+As in 86-DOS, some file names stand for hardware, in every folder. `DEVICES`
+lists them. They work with every command and program that takes a file:
+
+```
+/> COPY README.TXT PRN      send a file to the share sheet
+/> COPY AUX CLIP.TXT        save the clipboard
+/> COPY CON NOTES.TXT       type a file in, ending with Ctrl-Z
+/> COPY README.TXT VOICE    hear a file read aloud
+/> TYPE GPS                 see where you are
+/> COPY CAM PHOTO.JPG       take a picture
+```
+
+`CON`, `PRN` (also `LST`), `AUX` and `NUL` come with the kernel. The
+Android app adds `VOICE`, `GPS` and `CAM` in `PhoneDevices.kt`. To add
+another, implement `Device` in `kernel/src/main/kotlin/grassyos/kernel/Device.kt`
+and return it from the hardware layer's `Bios.devices`. A program opens a
+device with the ordinary open call. To send a request and read the answer, it
+opens the device for both, writes, then reads. Error -15 means the device
+could not do what was asked.
+
 ## Credits
 
 The listings in `reference/paterson-listings` are Tim Paterson's, from the

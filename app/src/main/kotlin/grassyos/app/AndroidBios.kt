@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import grassyos.kernel.Bios
 import grassyos.kernel.BlockDevice
+import grassyos.kernel.Device
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -21,8 +22,11 @@ class AndroidBios(
     private val context: Context,
     private val terminal: Terminal,
     override val disk: BlockDevice,
+    override val devices: List<Device> = emptyList(),
 ) : Bios {
     private val keys = LinkedBlockingQueue<Int>()
+    @Volatile
+    private var closed = false
     private val main = Handler(Looper.getMainLooper())
 
     /** Called by the screen for every key. */
@@ -32,15 +36,16 @@ class AndroidBios(
 
     fun keys(bytes: ByteArray) = bytes.forEach { key(it.toInt() and 0xFF) }
 
-    /** Make the kernel's next read see the console as closed. */
+    /** Make every read from now on see the console as closed. */
     fun close() {
+        closed = true
         keys.clear()
         keys.put(-1)
     }
 
     override fun conStatus(): Boolean = keys.isNotEmpty()
 
-    override fun conIn(): Int = keys.take()
+    override fun conIn(): Int = if (closed) -1 else keys.take()
 
     override fun conOut(bytes: ByteArray, offset: Int, length: Int) {
         val copy = bytes.copyOfRange(offset, offset + length)

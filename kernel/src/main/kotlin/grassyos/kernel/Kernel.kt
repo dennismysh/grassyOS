@@ -17,7 +17,10 @@ class Kernel(val bios: Bios) {
     var cwd: List<String> = emptyList()
         private set
 
-    private class Handle(val file: GrassFs.OpenFile, val canRead: Boolean, val canWrite: Boolean)
+    /** Everything with a device name: the standard devices, then the machine's own. */
+    val devices: List<Device> = standardDevices(bios, console) + bios.devices
+
+    private class Handle(val stream: Stream, val canRead: Boolean, val canWrite: Boolean)
 
     private val handles = arrayOfNulls<Handle>(MAX_HANDLES)
     private var findResults: List<GrassFs.Entry> = emptyList()
@@ -42,6 +45,9 @@ class Kernel(val bios: Bios) {
         const val BAD_CALL = -11
         const val TOO_MANY_OPEN = -12
         const val UNSUPPORTED = -13
+
+        /** -14 is [FsError.BAD_DISK]. */
+        const val DEVICE_FAILED = -15
     }
 
     // --------------------------------------------------------------- paths
@@ -76,6 +82,140 @@ class Kernel(val bios: Bios) {
         cwd = named
     }
 
+    // -------------------------------------------------- files and devices
+
+    /** An open file or device: what a handle refers to. */
+    interface Stream {
+        val isDevice: Boolean
+        fun read(buf: ByteArray, offset: Int, length: Int): Int
+        fun write(buf: ByteArray, offset: Int, length: Int): Int
+
+        /** Returns the new position. Devices have none and return null. */
+        fun seek(offset: Long, whence: Int): Long?
+
+        /** Finish. [abandoned] means the work was cut short. */
+        fun close(abandoned: Boolean = false)
+    }
+
+    private inner class DiskStream(val file: GrassFs.OpenFile, val writable: Boolean) : Stream {
+        override val isDevice get() = false
+        override fun read(buf: ByteArray, offset: Int, length: Int) = file.read(buf, offset, length)
+        override fun write(buf: ByteArray, offset: Int, length: Int) = file.write(buf, offset, length)
+        override fun seek(offset: Long, whence: Int): Long {
+            val base = when (whence) {
+                0 -> 0L
+                1 -> file.position
+                else -> file.size
+            }
+            return file.seek(base + offset)
+        }
+
+        override fun close(abandoned: Boolean) = file.close(if (writable) bios.clock() else null)
+    }
+
+    private inner class DeviceUse(val stream: DeviceStream) : Stream {
+        override val isDevice get() = true
+        override fun read(buf: ByteArray, offset: Int, length: Int) =
+            interruptible { stream.read(buf, offset, length) }
+
+        override fun write(buf: ByteArray, offset: Int, length: Int): Int {
+            interruptible { stream.write(buf, offset, length) }
+            return length
+        }
+
+        override fun seek(offset: Long, whence: Int): Long? = null
+
+        override fun close(abandoned: Boolean) =
+            if (abandoned) stream.abandon() else interruptible { stream.close() }
+    }
+
+    private val waitLock = Any()
+    private var waiting: Thread? = null
+
+    /** Run device code that Ctrl-C may interrupt. */
+    private fun <T> interruptible(block: () -> T): T {
+        synchronized(waitLock) { waiting = Thread.currentThread() }
+        try {
+            return block()
+        } catch (e: InterruptedException) {
+            throw CtrlC()
+        } finally {
+            synchronized(waitLock) {
+                waiting = null
+                // An interrupt that came too late must not reach the next wait.
+                Thread.interrupted()
+            }
+        }
+    }
+
+    /** Ctrl-C for a device in use. False when none is. Safe from any thread. */
+    fun interruptDevice(): Boolean = synchronized(waitLock) {
+        waiting?.interrupt()
+        waiting != null
+    }
+
+    /** The device [path] names, if it names one. The folder does not matter. */
+    fun device(path: List<String>): Device? =
+        path.lastOrNull()?.let { name -> devices.firstOrNull { GrassFs.sameName(it.name, name) } }
+
+    /** Open an existing file, or a device. */
+    fun open(path: List<String>, read: Boolean, write: Boolean): Stream {
+        val dev = device(path) ?: return DiskStream(fs.open(path), write)
+        if (read && !dev.canRead) throw DeviceException("${dev.name} cannot be read")
+        if (write && !dev.canWrite) throw DeviceException("${dev.name} cannot be written to")
+        return DeviceUse(interruptible { dev.open(read, write) })
+    }
+
+    /** Create or empty a file and open it, or open a device for writing. */
+    fun create(path: List<String>): Stream {
+        val dev = device(path) ?: return DiskStream(fs.create(path, bios.clock()), writable = true)
+        // A created file can be read back; a device only if it allows that.
+        return open(path, read = dev.canRead && dev.canWrite, write = true)
+    }
+
+    /** Pass everything in a file or device to [each], piece by piece. */
+    fun readPieces(path: List<String>, each: (ByteArray) -> Unit) {
+        val s = open(path, read = true, write = false)
+        var finished = false
+        try {
+            val buf = ByteArray(PIECE)
+            while (true) {
+                val n = s.read(buf, 0, buf.size)
+                if (n == 0) break
+                each(buf.copyOf(n))
+            }
+            finished = true
+        } finally {
+            s.close(abandoned = !finished)
+        }
+    }
+
+    /** The whole content of a file, or of a device until its end. */
+    fun readAll(path: List<String>): ByteArray {
+        if (device(path) == null) return fs.readFile(path)
+        val out = java.io.ByteArrayOutputStream()
+        readPieces(path) { out.write(it) }
+        return out.toByteArray()
+    }
+
+    /** Replace a file's whole content, or send [bytes] to a device. */
+    fun writeAll(path: List<String>, bytes: ByteArray) {
+        if (device(path) == null) return fs.writeFile(path, bytes, bios.clock())
+        val s = open(path, read = false, write = true)
+        var finished = false
+        try {
+            s.write(bytes, 0, bytes.size)
+            finished = true
+        } finally {
+            s.close(abandoned = !finished)
+        }
+    }
+
+    /** Refuse a device's name for something new on the disk. */
+    fun checkNotDevice(path: List<String>) {
+        if (device(path) != null) throw FsException(FsError.BAD_NAME)
+    }
+
     // --------------------------------------------------------------- calls
 
     /**
@@ -88,6 +228,8 @@ class Kernel(val bios: Bios) {
         e.error.code.toLong()
     } catch (e: BadPointer) {
         Errors.BAD_POINTER.toLong()
+    } catch (e: DeviceException) {
+        Errors.DEVICE_FAILED.toLong()
     }
 
     private class BadPointer : Exception()
@@ -159,20 +301,20 @@ class Kernel(val bios: Bios) {
         // open(pathPointer, pathLength, mode): mode 0 read, 1 write, 2 both
         16 -> {
             if (c !in 0..2) return Errors.BAD_CALL.toLong()
-            val file = fs.open(resolve(mem.string(a, b)))
-            addHandle(Handle(file, canRead = c != 1, canWrite = c != 0), file)
+            val stream = open(resolve(mem.string(a, b)), read = c != 1, write = c != 0)
+            addHandle(Handle(stream, canRead = c != 1, canWrite = c != 0))
         }
         // close(handle)
         17 -> {
             val h = handle(a) ?: return Errors.BAD_HANDLE.toLong()
-            h.file.close(if (h.canWrite) bios.clock() else null)
             handles[a] = null
+            h.stream.close()
             0
         }
         // create(pathPointer, pathLength): opens for reading and writing
         18 -> {
-            val file = fs.create(resolve(mem.string(a, b)), bios.clock())
-            addHandle(Handle(file, canRead = true, canWrite = true), file)
+            val path = resolve(mem.string(a, b))
+            addHandle(Handle(create(path), canRead = device(path)?.canRead ?: true, canWrite = true))
         }
         // read(handle, pointer, length)
         19 -> {
@@ -180,7 +322,7 @@ class Kernel(val bios: Bios) {
             if (!h.canRead) return Errors.BAD_HANDLE.toLong()
             if (b < 0 || c < 0 || b.toLong() + c > mem.size) throw BadPointer()
             val buf = ByteArray(c)
-            val got = h.file.read(buf, 0, c)
+            val got = h.stream.read(buf, 0, c)
             mem.put(b, buf.copyOf(got))
             got.toLong()
         }
@@ -189,18 +331,13 @@ class Kernel(val bios: Bios) {
             val h = handle(a) ?: return Errors.BAD_HANDLE.toLong()
             if (!h.canWrite) return Errors.BAD_HANDLE.toLong()
             val bytes = mem.bytes(b, c)
-            h.file.write(bytes, 0, bytes.size).toLong()
+            h.stream.write(bytes, 0, bytes.size).toLong()
         }
         // seek(handle, offset, whence): whence 0 from start, 1 from here, 2 from end
         21 -> {
             val h = handle(a) ?: return Errors.BAD_HANDLE.toLong()
-            val base = when (c) {
-                0 -> 0L
-                1 -> h.file.position
-                2 -> h.file.size
-                else -> return Errors.BAD_CALL.toLong()
-            }
-            h.file.seek(base + b)
+            if (c !in 0..2) return Errors.BAD_CALL.toLong()
+            h.stream.seek(b.toLong(), c) ?: Errors.UNSUPPORTED.toLong()
         }
         // delete(pathPointer, pathLength)
         22 -> {
@@ -209,7 +346,9 @@ class Kernel(val bios: Bios) {
         }
         // rename(oldPointer, oldLength, newPointer, newLength)
         23 -> {
-            fs.rename(resolve(mem.string(a, b)), resolve(mem.string(c, d)))
+            val to = resolve(mem.string(c, d))
+            checkNotDevice(to)
+            fs.rename(resolve(mem.string(a, b)), to)
             0
         }
         // find(sub, patternPointer, patternLength, recordPointer)
@@ -226,9 +365,12 @@ class Kernel(val bios: Bios) {
             1 -> nextFound(mem, d)
             else -> Errors.BAD_CALL.toLong()
         }
-        // stat(pathPointer, pathLength, recordPointer)
+        // stat(pathPointer, pathLength, recordPointer): a device has the
+        // attribute DEVICE and no size
         25 -> {
-            val e = fs.stat(resolve(mem.string(a, b))) ?: return FsError.NOT_FOUND.code.toLong()
+            val path = resolve(mem.string(a, b))
+            val e = device(path)?.let { GrassFs.Entry(it.name, DEVICE, 0, 0, bios.clock(), 0) }
+                ?: fs.stat(path) ?: return FsError.NOT_FOUND.code.toLong()
             mem.put(c, record(e))
             0
         }
@@ -240,7 +382,9 @@ class Kernel(val bios: Bios) {
         // folder(sub, pathPointer, pathLength): sub 0 makes, 1 removes
         27 -> when (a) {
             0 -> {
-                fs.mkdir(resolve(mem.string(b, c)), bios.clock())
+                val path = resolve(mem.string(b, c))
+                checkNotDevice(path)
+                fs.mkdir(path, bios.clock())
                 0
             }
             1 -> {
@@ -291,10 +435,10 @@ class Kernel(val bios: Bios) {
 
     private fun handle(h: Int): Handle? = handles.getOrNull(h)
 
-    private fun addHandle(h: Handle, file: GrassFs.OpenFile): Long {
+    private fun addHandle(h: Handle): Long {
         val slot = handles.indexOfFirst { it == null }
         if (slot < 0) {
-            file.close()
+            h.stream.close(abandoned = true)
             return Errors.TOO_MANY_OPEN.toLong()
         }
         handles[slot] = h
@@ -320,12 +464,23 @@ class Kernel(val bios: Bios) {
         return r
     }
 
-    /** Close every open file a program left open, writing their entries. */
-    fun closeAll() {
+    /**
+     * Close everything a program left open: files get their entries written,
+     * and devices finish, or stop at once when the program was [cutShort].
+     * One that fails to close does not keep the rest open.
+     */
+    fun closeAll(cutShort: Boolean = false) {
+        var failure: Exception? = null
         for (i in handles.indices) {
-            handles[i]?.let { it.file.close(if (it.canWrite) bios.clock() else null) }
+            val h = handles[i] ?: continue
             handles[i] = null
+            try {
+                h.stream.close(abandoned = cutShort || failure is CtrlC)
+            } catch (e: Exception) {
+                if (failure == null) failure = e
+            }
         }
+        failure?.let { throw it }
     }
 
     fun flush() {
@@ -334,6 +489,10 @@ class Kernel(val bios: Bios) {
 
     companion object {
         const val MAX_HANDLES = 16
+
+        /** The attribute bit that marks a device in a stat record. */
+        const val DEVICE = 0x40
+        private const val PIECE = 4096
         const val VERSION = 0x0000_0001L // 0.1
 
         /** `?` matches one character and `*` any run, ignoring ASCII case. */
