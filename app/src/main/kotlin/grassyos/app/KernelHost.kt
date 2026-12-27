@@ -17,6 +17,7 @@ import kotlin.concurrent.thread
  */
 class KernelHost(private val context: Context) {
     val terminal = Terminal()
+    val activity = ActivityBridge()
     private val diskFile = File(context.filesDir, "grassy.img")
 
     /** Exists while the disk is one that was opened from outside and not yet trusted. */
@@ -33,7 +34,12 @@ class KernelHost(private val context: Context) {
         if (worker?.isAlive == true) return
         if (!diskFile.exists()) newDisk()
         val dev = FileBlockDevice(diskFile, StarterDisk.GEOMETRY.sectorSize)
-        val b = AndroidBios(context.applicationContext, terminal, dev)
+        val b = AndroidBios(
+            context.applicationContext,
+            terminal,
+            dev,
+            phoneDevices(context.applicationContext, activity),
+        )
         device = dev
         bios = b
         worker = thread(name = "grassyOS kernel", isDaemon = true) {
