@@ -1,0 +1,24 @@
+BASIC file     turns file.BAS into file.WASM
+Then type the name to run it. EDIT file.BAS writes one.
+
+PRINT a; b$, c   ? is short for PRINT
+INPUT "Name"; n$   LINE INPUT l$   INKEY$   INPUT$(n)
+IF x > 1 THEN ... ELSE ...   or over lines, to END IF
+FOR i = 1 TO 10 STEP 2 ... NEXT
+WHILE x ... WEND   DO ... LOOP UNTIL x   EXIT FOR
+SELECT CASE x ... CASE 1, 5 TO 9 ... CASE ELSE ... END SELECT
+GOTO, GOSUB, RETURN, ON x GOTO: to a number or a name:
+DIM a(10), b$(3, 3)   DIM SHARED x   CONST n = 5
+SUB name(a, b$) ... END SUB
+FUNCTION name(a) ... name = 5 ... END FUNCTION
+READ, DATA, RESTORE   RANDOMIZE   SLEEP seconds   END
+OPEN f$ FOR INPUT AS #1   or OUTPUT, APPEND
+PRINT #1, x   INPUT #1, x   LINE INPUT #1, l$   EOF(1)
+CLOSE #1   KILL f$   EXISTS(f$)   SHELL "DIR"
+CLS   LOCATE row, column   COLOR text, back
+
+Numbers: ABS INT FIX SGN SQR SIN COS TAN ATN EXP LOG RND
+  MIN MAX TIMER LEN ASC VAL INSTR   + - * / \ MOD ^
+Text: CHR$ STR$ HEX$ LEFT$ RIGHT$ MID$ UCASE$ LCASE$
+  TRIM$ LTRIM$ RTRIM$ SPACE$ STRING$ COMMAND$   + joins
+Kernel: SYS(n, a, b, c, d)   PTR(a$)   PEEK   POKE

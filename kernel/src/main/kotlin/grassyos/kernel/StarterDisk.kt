@@ -28,6 +28,13 @@ object StarterDisk {
           SNAKE         play a game: swipe or use the arrow keys
           HELP          every built-in command
 
+        You can write programs here. GUESS.BAS is one to start from:
+
+          EDIT GUESS.BAS    look at it or change it
+          BASIC GUESS       turn it into GUESS.WASM
+          GUESS             play it
+          BASIC             the whole language on one page
+
         AUTOEXEC.BAT runs each time grassyOS starts. It shows the date, the
         time and your list in TODO.TXT. To add to the list, type:
 
@@ -35,15 +42,20 @@ object StarterDisk {
 
     """.trimIndent().replace("\n", "\r\n")
 
-    /** Format [dev] and copy in README.TXT, the programs and AUTOEXEC.BAT. */
+    /** Format [dev] and copy in README.TXT, the programs, GUESS.BAS and AUTOEXEC.BAT. */
     fun create(dev: BlockDevice, time: Long): GrassFs {
         val fs = GrassFs.format(dev, GEOMETRY)
         fs.writeFile(listOf("README.TXT"), README.toByteArray(Charsets.UTF_8), time)
         for (name in PROGRAMS) fs.writeFile(listOf(name), program(name), time)
+        fs.writeFile(listOf("GUESS.BAS"), crlf(program("GUESS.BAS")), time)
         fs.writeFile(listOf("AUTOEXEC.BAT"), program("MORNING.BAT"), time)
         fs.flush()
         return fs
     }
+
+    /** Text on the disk has 86-DOS line ends, whatever git gave the resource. */
+    private fun crlf(text: ByteArray): ByteArray =
+        String(text, Charsets.UTF_8).replace("\r\n", "\n").replace("\n", "\r\n").toByteArray(Charsets.UTF_8)
 
     fun program(name: String): ByteArray = builtIn(name) ?: error("missing built-in program $name")
 

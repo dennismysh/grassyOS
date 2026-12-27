@@ -27,11 +27,15 @@ pub mod call {
     pub const CON_LINE: i32 = 3;
     pub const CON_STATUS: i32 = 4;
     pub const VERSION: i32 = 5;
+    pub const CON_EDIT: i32 = 8;
     pub const OPEN: i32 = 16;
     pub const CLOSE: i32 = 17;
     pub const CREATE: i32 = 18;
     pub const READ: i32 = 19;
     pub const WRITE: i32 = 20;
+    pub const SEEK: i32 = 21;
+    pub const DELETE: i32 = 22;
+    pub const STAT: i32 = 25;
     pub const ARGS: i32 = 31;
     pub const EXEC: i32 = 32;
     pub const SCREEN_SIZE: i32 = 48;
@@ -72,6 +76,19 @@ pub fn write(bytes: &[u8]) -> i64 {
 /// longer than `buf` comes in pieces.
 pub fn read_line(buf: &mut [u8]) -> i64 {
     syscall(call::CON_LINE, buf.as_mut_ptr() as i32, buf.len() as i32, 0, 0)
+}
+
+/// Read an edited line into `buf`, starting from `template`: the editing keys
+/// copy from it instead of from the last line typed. Returns the length, or
+/// `error::INTERRUPTED` on Ctrl-C, which does not end the program here.
+pub fn edit_line(buf: &mut [u8], template: &[u8]) -> i64 {
+    syscall(
+        call::CON_EDIT,
+        buf.as_mut_ptr() as i32,
+        buf.len() as i32,
+        template.as_ptr() as i32,
+        template.len() as i32,
+    )
 }
 
 /// Copy the program's command line into `buf`. Returns the full length,

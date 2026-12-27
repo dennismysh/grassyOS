@@ -441,6 +441,23 @@ class Kernel(val bios: Bios) {
 
     private fun Memory.string(pointer: Int, length: Int): String = String(bytes(pointer, length), Charsets.UTF_8)
 
+    /** Read a line into program memory, for calls 3 and 8. */
+    private fun readLine(mem: Memory, pointer: Int, capacity: Int, start: ByteArray?): Long {
+        if (capacity < 0 || pointer < 0 || pointer.toLong() + capacity > mem.size) throw BadPointer()
+        val from = input
+        val line = if (from != null) {
+            from.line(capacity) ?: return Errors.END_OF_INPUT.toLong()
+        } else {
+            try {
+                console.readLine(capacity, start = start)
+            } catch (e: LineEditor.Closed) {
+                throw CtrlC()
+            }
+        }
+        mem.put(pointer, line)
+        return line.size.toLong()
+    }
+
     private fun dispatch(n: Int, a: Int, b: Int, c: Int, d: Int, mem: Memory, args: String): Long = when (n) {
         // exit(code)
         0 -> throw Exit(a)
@@ -463,22 +480,10 @@ class Kernel(val bios: Bios) {
             bytes.size.toLong()
         }
         // con_line(pointer, capacity): an edited line, without its line end
-        3 -> {
-            if (b < 0 || a < 0 || a.toLong() + b > mem.size) throw BadPointer()
-            input?.let {
-                val line = it.line(b) ?: return Errors.END_OF_INPUT.toLong()
-                mem.put(a, line)
-                return line.size.toLong()
-            }
-            val line = try {
-                console.readLine(b)
-            } catch (e: LineEditor.Cancelled) {
-                throw CtrlC()
-            } catch (e: LineEditor.Closed) {
-                throw CtrlC()
-            }
-            mem.put(a, line)
-            line.size.toLong()
+        3 -> try {
+            readLine(mem, a, b, null)
+        } catch (e: LineEditor.Cancelled) {
+            throw CtrlC()
         }
         // con_status(): 1 when calls 1 and 3 would not wait
         4 -> if (input != null || bios.conStatus()) 1 else 0
@@ -502,6 +507,15 @@ class Kernel(val bios: Bios) {
         7 -> {
             bios.print(mem.string(a, b))
             b.toLong()
+        }
+        // con_edit(pointer, capacity, templatePointer, templateLength): like
+        // con_line, but the editing keys copy from the template, as 86-DOS's
+        // let a program put a line in the buffer first. Ctrl-C returns
+        // INTERRUPTED, so an editor can keep what was typed before it.
+        8 -> try {
+            readLine(mem, a, b, mem.bytes(c, d))
+        } catch (e: LineEditor.Cancelled) {
+            Errors.INTERRUPTED.toLong()
         }
         // open(pathPointer, pathLength, mode): mode 0 read, 1 write, 2 both
         16 -> {
