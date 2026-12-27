@@ -18,13 +18,23 @@ interface BlockDevice {
 
     /** Push any buffered writes to the real storage. */
     fun flush() {}
+
+    /** Change the size, for swapping in a disk of another size. */
+    fun resize(sectors: Long) {
+        if (sectors != sectorCount) throw UnsupportedOperationException("this disk has a fixed size")
+    }
 }
 
 /** A disk held in memory. Used by the tests and for formatting new disks. */
 class MemoryBlockDevice(override val sectorSize: Int, sectors: Long) : BlockDevice {
-    val bytes = ByteArray(Math.toIntExact(sectors * sectorSize))
+    var bytes = ByteArray(Math.toIntExact(sectors * sectorSize))
+        private set
 
-    override val sectorCount: Long = sectors
+    override val sectorCount: Long get() = (bytes.size / sectorSize).toLong()
+
+    override fun resize(sectors: Long) {
+        bytes = bytes.copyOf(Math.toIntExact(sectors * sectorSize))
+    }
 
     override fun read(sector: Long, into: ByteArray, offset: Int) {
         System.arraycopy(bytes, start(sector), into, offset, sectorSize)
@@ -53,7 +63,13 @@ class MemoryBlockDevice(override val sectorSize: Int, sectors: Long) : BlockDevi
 class FileBlockDevice(file: File, override val sectorSize: Int) : BlockDevice, AutoCloseable {
     private val raf = RandomAccessFile(file, "rw")
 
-    override val sectorCount: Long = raf.length() / sectorSize
+    override var sectorCount: Long = raf.length() / sectorSize
+        private set
+
+    override fun resize(sectors: Long) {
+        raf.setLength(sectors * sectorSize)
+        sectorCount = sectors
+    }
 
     override fun read(sector: Long, into: ByteArray, offset: Int) {
         raf.seek(sector * sectorSize)

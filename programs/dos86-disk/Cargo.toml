@@ -1,0 +1,8 @@
+[package]
+name = "dos86-disk"
+version = "0.1.0"
+edition = "2021"
+description = "Builds the 86-DOS disk that 86DOS.WASM carries, on the machine you develop on"
+
+[dependencies]
+i8086 = { path = "../i8086" }

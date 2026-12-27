@@ -1,0 +1,586 @@
+; COMMAND  A command processor for 86-DOS 1.00, written for grassyOS
+;
+; The listings that 86-DOS was rebuilt from do not include its own
+; COMMAND.COM, so this is a new one that uses the same system calls.
+;
+; Commands: DIR TYPE COPY ERASE (or DEL) RENAME (or REN) PAUSE REM CLS HELP
+; EXIT, and the name of any .COM file.
+;
+; Assemble with Seattle Computer Products' ASM, then HEX2BIN.
+
+DOS:	EQU	33		;The system call interrupt
+FCB1:	EQU	5CH		;First name typed
+FCB2:	EQU	6CH		;Second name typed
+TAIL:	EQU	80H		;Command line for programs
+RECSIZ:	EQU	14		;Record size in an FCB
+RR:	EQU	33		;Random record in an FCB
+
+	ORG	100H
+	PUT	100H
+
+	MOV	BX,PROGEND+15	;Programs load after this one
+	MOV	CL,4
+	SHR	BX,CL
+	MOV	AX,CS
+	ADD	AX,BX
+	MOV	[PROGSEG],AX
+	MOV	DX,HELLO
+	MOV	AH,9
+	INT	DOS
+
+; Programs come back here when they end.
+READY:
+	MOV	AX,CS
+	DI
+	MOV	SS,AX
+	MOV	SP,STACK
+	EI
+	UP
+	MOV	DS,AX
+	MOV	ES,AX
+	MOV	DX,READY
+	MOV	AX,2522H	;Program end address
+	INT	DOS
+	MOV	DX,BREAK
+	MOV	AX,2523H	;Ctrl-C address
+	INT	DOS
+	MOV	DX,TAIL
+	MOV	AH,26
+	INT	DOS
+	CALL	CRLF
+	MOV	AH,25		;Current drive
+	INT	DOS
+	ADD	AL,"A"
+	CALL	OUT
+	MOV	AL,":"
+	CALL	OUT
+	MOV	DX,INBUF
+	MOV	AH,10
+	INT	DOS
+	CALL	CRLF
+	MOV	BL,[INBUF+1]
+	MOV	BH,0
+	MOV	B,[BX+INBUF+2],13
+	MOV	SI,INBUF+2
+SKIP:
+	LODB
+	CMP	AL," "
+	JZ	SKIP
+	CMP	AL,13
+	JZ	READY
+	DEC	SI
+	MOV	DI,CMDFCB
+	MOV	AX,2901H	;Command name into CMDFCB
+	INT	DOS
+	PUSH	SI
+	MOV	DI,TAIL+1	;Rest of the line for programs
+	XOR	CX,CX
+COPTAIL:
+	LODB
+	STOB
+	INC	CX
+	CMP	AL,13
+	JNZ	COPTAIL
+	DEC	CX
+	MOV	[TAIL],CL
+	POP	SI
+	MOV	DI,FCB1
+	MOV	AX,2901H
+	INT	DOS
+	MOV	[WILD1],AL
+	MOV	DI,FCB2
+	MOV	AX,2901H
+	INT	DOS
+	CMP	B,[CMDFCB+1]," "
+	JZ	DRIVE
+	CMP	B,[CMDFCB],0	;A drive means a program
+	JNZ	PROGRAM
+	CMP	B,[CMDFCB+9]," "
+	JNZ	PROGRAM
+	MOV	BX,TABLE
+LOOKUP:
+	CMP	B,[BX],0
+	JZ	PROGRAM
+	MOV	SI,BX
+	MOV	DI,CMDFCB+1
+	MOV	CX,8
+	REPE
+	CMPB
+	JZ	FOUND
+	ADD	BX,10
+	JP	LOOKUP
+FOUND:
+	CALL	[BX+8]
+READYJ:	JMP	READY
+
+DRIVE:
+	MOV	DL,[CMDFCB]
+	DEC	DL
+	JS	BADCOM
+	MOV	AH,14
+	INT	DOS
+	JP	READYJ
+
+BADCOM:
+	MOV	DX,BADMES
+	CALL	PRINT
+	JP	READYJ
+
+BREAK:
+	MOV	AX,CS
+	MOV	DS,AX
+	MOV	AH,13		;Write out what is waiting
+	INT	DOS
+	JP	READYJ
+
+; ---------------------------------------------------------- programs
+
+PROGRAM:
+	CMP	B,[CMDFCB+9]," "
+	JNZ	HAVEXT
+	MOV	SI,COMEXT
+	MOV	DI,CMDFCB+9
+	MOV	CX,3
+	REP
+	MOVB
+HAVEXT:
+	MOV	SI,COMEXT
+	MOV	DI,CMDFCB+9
+	MOV	CX,3
+	REPE
+	CMPB
+	JNZ	BADCOM
+	MOV	DX,CMDFCB
+	CALL	OPEN
+	JNZ	BADCOM
+	MOV	DX,[PROGSEG]
+	MOV	AH,38		;New program base, copied from this one
+	INT	DOS
+	MOV	AX,CS
+	MOV	DS,AX
+	MOV	ES,AX
+	MOV	DX,100H
+	CALL	SETDMA
+	MOV	DX,CMDFCB
+	MOV	CX,0FE00H
+	MOV	AH,39
+	INT	DOS
+	JCXZ	BADCOM
+	MOV	DX,TAIL
+	CALL	SETDMA
+	MOV	BX,[PROGSEG]
+	MOV	DS,BX
+	MOV	ES,BX
+	DI
+	MOV	SS,BX
+	MOV	SP,[6]
+	EI
+	XOR	AX,AX
+	PUSH	AX		;A plain RET ends the program too
+	PUSH	BX
+	MOV	BX,100H
+	PUSH	BX
+	RET	L
+
+; Set the transfer address to DX in the program segment.
+SETDMA:
+	PUSH	DS
+	MOV	DS,[PROGSEG]
+	MOV	AH,26
+	INT	DOS
+	POP	DS
+	RET
+
+; Open the FCB at DX for one-byte records from the start. Zero set if found.
+OPEN:
+	MOV	AH,15
+	INT	DOS
+; Set the FCB at DX to one-byte records from the start. Flags follow AL.
+SETREC:
+	MOV	BX,DX
+	MOV	[BX+RECSIZ],1
+	MOV	[BX+RR],0
+	MOV	[BX+RR+2],0
+	OR	AL,AL
+	RET
+
+; ---------------------------------------------------------- commands
+
+NEEDNAME:			;Return to READY if no first name
+	CMP	B,[FCB1+1]," "
+	JNZ	RET
+	POP	AX
+	MOV	DX,NAMEMES
+	JMP	PRINT
+
+NOTFOUND:
+	MOV	DX,NOTMES
+	JMP	PRINT
+
+DIR:
+	CMP	B,[FCB1+1]," "
+	JNZ	DIREXT
+	CMP	B,[FCB1+9]," "
+	JNZ	DIREXT
+	MOV	DI,FCB1+1	;Everything
+	MOV	CX,11
+	JP	DIRALL
+DIREXT:
+	CMP	B,[FCB1+9]," "
+	JNZ	DIRGO
+	MOV	DI,FCB1+9	;Any extension
+	MOV	CX,3
+DIRALL:
+	MOV	AL,"?"
+	REP
+	STOB
+DIRGO:
+	MOV	[COUNT],0
+	MOV	AH,17
+DIRLP:
+	MOV	DX,FCB1
+	INT	DOS
+	OR	AL,AL
+	JNZ	DIREND
+	INC	[COUNT]
+	MOV	SI,TAIL+1	;The entry, after a drive byte
+	MOV	CX,8
+	CALL	OUTCX
+	MOV	AL," "
+	CALL	OUT
+	MOV	CX,3
+	CALL	OUTCX
+	MOV	AX,[TAIL+1+28]
+	MOV	DX,[TAIL+1+30]
+	MOV	CX,9
+	CALL	NUMBER
+	MOV	AL," "
+	CALL	OUT
+	CALL	DATE
+	CALL	CRLF
+	MOV	AH,18
+	JP	DIRLP
+DIREND:
+	CMP	[COUNT],0
+	JZ	NOTFOUND
+	MOV	AX,[COUNT]
+	XOR	DX,DX
+	MOV	CX,9
+	CALL	NUMBER
+	MOV	DX,FILEMES
+	JMP	PRINT
+
+DATE:				;Month-day-year of the entry
+	MOV	AX,[TAIL+1+24]
+	OR	AX,AX
+	JZ	RET
+	MOV	CL,5
+	SHR	AX,CL
+	AND	AX,15
+	MOV	CX,3
+	XOR	DX,DX
+	CALL	NUMBER
+	MOV	AL,[TAIL+1+24]
+	AND	AL,31
+	CALL	DASH2
+	MOV	AL,"-"
+	CALL	OUT
+	MOV	AL,[TAIL+1+25]
+	SHR	AL
+	MOV	AH,0
+	ADD	AX,1980
+	XOR	DX,DX
+	MOV	CX,4
+	JMP	NUMBER
+
+DASH2:				;Dash and two digits from AL
+	PUSH	AX
+	MOV	AL,"-"
+	CALL	OUT
+	POP	AX
+	AAM
+	ADD	AX,"0"+3000H
+	PUSH	AX
+	MOV	AL,AH
+	CALL	OUT
+	POP	AX
+	JMP	OUT
+
+TYPE:
+	CALL	NEEDNAME
+	MOV	DX,FCB1
+	CALL	OPEN
+	JNZ	NOTFOUNDJ
+TYPLP:
+	MOV	DX,FCB1
+	CALL	READ
+	JCXZ	RET
+	PUSH	DS
+	MOV	DS,[PROGSEG]
+	XOR	SI,SI
+TYPCH:
+	LODB
+	CMP	AL,1AH		;End of text
+	JZ	TYPEND
+	CALL	OUT
+	LOOP	TYPCH
+	POP	DS
+	JP	TYPLP
+TYPEND:
+	POP	DS
+	RET
+
+NOTFOUNDJ:
+	JMP	NOTFOUND
+
+; Read what fits from the FCB at DX to the program segment. Count in CX.
+READ:
+	PUSH	DX
+	XOR	DX,DX
+	CALL	SETDMA
+	POP	DX
+	MOV	CX,0F000H
+	MOV	AH,39
+	INT	DOS
+	RET
+
+COPY:
+	CALL	NEEDNAME
+	CMP	B,[WILD1],1
+	JZ	COPWILD
+	MOV	SI,FCB2		;Out of the way of the first FCB
+	MOV	DI,DSTFCB
+	MOV	CX,16
+	REP
+	MOVB
+	CMP	B,[DSTFCB+1]," "
+	JZ	COPSAME
+	MOV	SI,FCB1+1
+	MOV	DI,DSTFCB+1
+	MOV	CX,11
+	REPE
+	CMPB
+	JZ	COPSAME
+	MOV	DX,FCB1
+	CALL	OPEN
+	JNZ	NOTFOUNDJ
+	MOV	DX,DSTFCB
+	MOV	AH,22		;Create
+	INT	DOS
+	OR	AL,AL
+	JNZ	COPFULL
+	CALL	SETREC
+COPLP:
+	MOV	DX,FCB1
+	CALL	READ
+	JCXZ	COPEND
+	MOV	DX,DSTFCB
+	MOV	AH,40
+	INT	DOS
+	OR	AL,AL
+	JZ	COPLP
+	MOV	DX,DSTFCB
+	MOV	AH,16
+	INT	DOS
+	MOV	DX,DSTFCB
+	MOV	AH,19
+	INT	DOS
+COPFULL:
+	MOV	DX,FULLMES
+	JMP	PRINT
+COPEND:
+	MOV	DX,DSTFCB
+	MOV	AH,16
+	INT	DOS
+	MOV	DX,COPMES
+	JMP	PRINT
+COPWILD:
+	MOV	DX,WILDMES
+	JMP	PRINT
+COPSAME:
+	MOV	DX,SAMEMES
+	JMP	PRINT
+
+ERASE:
+	CALL	NEEDNAME
+	MOV	DI,FCB1+1
+	MOV	CX,11
+	MOV	AL,"?"
+	REPE
+	SCAB
+	JNZ	ERAGO
+	MOV	DX,SUREMES
+	CALL	PRINT
+	MOV	AH,1
+	INT	DOS
+	PUSH	AX
+	CALL	CRLF
+	POP	AX
+	OR	AL,20H
+	CMP	AL,"y"
+	JNZ	RET
+ERAGO:
+	MOV	DX,FCB1
+	MOV	AH,19
+	INT	DOS
+	OR	AL,AL
+	JZ	RET
+	JMP	NOTFOUND
+
+RENAME:				;FCB2's name is where call 23 wants it
+	CALL	NEEDNAME
+	CMP	B,[FCB2+1]," "
+	JZ	RENBAD
+	MOV	DX,FCB1
+	MOV	AH,23
+	INT	DOS
+	OR	AL,AL
+	JZ	RET
+	JMP	NOTFOUND
+RENBAD:
+	MOV	DX,NAMEMES
+	JMP	PRINT
+
+PAUSE:
+	MOV	DX,PAUSEMES
+	CALL	PRINT
+	MOV	AH,8
+	INT	DOS
+REM:
+	RET
+
+CLS:
+	MOV	DL,12		;Straight to the screen
+	MOV	AH,6
+	INT	DOS
+	RET
+
+HELP:
+	MOV	DX,HELPMES
+	JMP	PRINT
+
+EXIT:
+	MOV	AH,13		;Write out what is waiting
+	INT	DOS
+	CALL	30,40H		;DOSIO's switch-off entry
+
+; ------------------------------------------------------------ output
+
+CRLF:
+	MOV	DX,NEWLINE
+PRINT:
+	MOV	AH,9
+	INT	DOS
+	RET
+
+OUTCX:				;CX characters from SI
+	LODB
+	CALL	OUT
+	LOOP	OUTCX
+	RET
+
+OUT:
+	PUSH	DX
+	MOV	DL,AL
+	MOV	AH,2
+	INT	DOS
+	POP	DX
+	RET
+
+; Print DX:AX in decimal, at least CX characters wide.
+NUMBER:
+	MOV	BX,10
+	XOR	DI,DI		;Digits so far
+NUMLP:
+	PUSH	AX
+	MOV	AX,DX
+	XOR	DX,DX
+	DIV	AX,BX
+	MOV	SI,AX		;High half of the quotient
+	POP	AX
+	DIV	AX,BX
+	PUSH	DX		;A digit
+	INC	DI
+	MOV	DX,SI
+	OR	SI,AX
+	JNZ	NUMLP
+	SUB	CX,DI
+	JBE	NUMOUT
+NUMPAD:
+	MOV	AL," "
+	CALL	OUT
+	LOOP	NUMPAD
+NUMOUT:
+	POP	AX
+	ADD	AL,"0"
+	CALL	OUT
+	DEC	DI
+	JNZ	NUMOUT
+	RET
+
+; -------------------------------------------------------------- data
+
+TABLE:
+	DB	"DIR     "
+	DW	DIR
+	DB	"TYPE    "
+	DW	TYPE
+	DB	"COPY    "
+	DW	COPY
+	DB	"ERASE   "
+	DW	ERASE
+	DB	"DEL     "
+	DW	ERASE
+	DB	"RENAME  "
+	DW	RENAME
+	DB	"REN     "
+	DW	RENAME
+	DB	"PAUSE   "
+	DW	PAUSE
+	DB	"REM     "
+	DW	REM
+	DB	"CLS     "
+	DW	CLS
+	DB	"HELP    "
+	DW	HELP
+	DB	"EXIT    "
+	DW	EXIT
+	DB	0
+
+COMEXT:	DB	"COM"
+HELLO:	DB	13,10,"COMMAND for grassyOS. Type HELP for commands.",13,10,"$"
+NEWLINE:DB	13,10,"$"
+BADMES:	DB	"Bad command or file name",13,10,"$"
+NOTMES:	DB	"File not found",13,10,"$"
+NAMEMES:DB	"File name missing",13,10,"$"
+FILEMES:DB	" File(s)",13,10,"$"
+FULLMES:DB	"Disk full",13,10,"$"
+COPMES:	DB	"1 File copied",13,10,"$"
+WILDMES:DB	"COPY takes one file at a time",13,10,"$"
+SAMEMES:DB	"Give the copy a new name",13,10,"$"
+SUREMES:DB	"Erase every file (Y/N)? $"
+PAUSEMES:DB	"Press any key . . . $"
+HELPMES:
+	DB	"DIR [name]       list files",13,10
+	DB	"TYPE name        show a file",13,10
+	DB	"COPY old new     copy a file",13,10
+	DB	"ERASE name       delete files",13,10
+	DB	"RENAME old new   rename files",13,10
+	DB	"CLS PAUSE REM HELP",13,10
+	DB	"EXIT             leave 86-DOS",13,10
+	DB	"name             run name.COM",13,10
+	DB	13,10
+	DB	"AUX is the clipboard and PRN the",13,10
+	DB	"share sheet: COPY AUX NOTE.TXT",13,10,"$"
+
+INBUF:	DB	126,0,13
+	DS	127
+PROGSEG:DS	2
+COUNT:	DS	2
+WILD1:	DS	1
+CMDFCB:	DS	37
+DSTFCB:	DS	37
+	DS	200
+	ALIGN
+STACK:	EQU	$
+PROGEND:EQU	$

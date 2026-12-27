@@ -1,0 +1,178 @@
+; HEX2BIN  Turn ASM's hex file into a program, written for grassyOS
+;
+; HEX2BIN NAME reads NAME.HEX and writes NAME.COM. The first byte of the
+; .COM file is the one ASM placed at 100H, as Seattle Computer Products'
+; own HEX2BIN did. Gaps are filled with zeros.
+
+DOS:	EQU	33
+FCB:	EQU	5CH
+
+	ORG	100H
+	PUT	100H
+
+	UP
+	CMP	B,[FCB+1]," "
+	MOV	DX,USAGE
+	JNZ	NAMED
+	JMP	FAIL
+NAMED:
+	MOV	[FCB+9],"H"+4500H	;"HE"
+	MOV	B,[FCB+11],"X"
+	MOV	AX,CS
+	ADD	AX,1000H
+	MOV	[HEXSEG],AX	;64K for the hex text
+	ADD	AX,1000H
+	MOV	[BINSEG],AX	;64K for the program
+	MOV	ES,AX
+	XOR	AX,AX
+	XOR	DI,DI
+	MOV	CX,8000H
+	REP
+	STOW
+	MOV	DX,FCB
+	MOV	AH,15		;Open
+	INT	DOS
+	OR	AL,AL
+	MOV	DX,NOFILE
+	JNZ	FAIL
+	MOV	[FCB+14],1	;One-byte records
+	MOV	[FCB+33],0
+	MOV	[FCB+35],0
+	PUSH	DS
+	MOV	DS,[HEXSEG]
+	XOR	DX,DX
+	MOV	AH,26
+	INT	DOS
+	POP	DS
+	MOV	DX,FCB
+	MOV	CX,0FFF0H
+	MOV	AH,39		;Block read
+	INT	DOS
+	OR	AL,AL		;Zero means there is more
+	MOV	DX,TOOBIG
+	JZ	FAIL
+	MOV	BX,CX
+	MOV	ES,[HEXSEG]
+	SEG	ES
+	MOV	B,[BX],1AH	;Mark the end
+	MOV	ES,[BINSEG]
+	XOR	SI,SI
+	MOV	[TOP],100H
+	JP	LINE
+
+FAIL:
+	PUSH	CS
+	POP	DS
+	MOV	AH,9
+	INT	DOS
+	INT	32
+
+LINE:
+	CALL	CHAR
+	CMP	AL,1AH
+	JZ	DONE
+	CMP	AL,":"
+	JNZ	LINE
+	MOV	B,[SUM],0
+	CALL	BYTE		;Length
+	MOV	CL,AL
+	MOV	CH,0
+	JCXZ	DONE
+	CALL	BYTE		;Address
+	MOV	AH,AL
+	CALL	BYTE
+	MOV	DI,AX
+	CALL	BYTE		;Kind of record
+DATA:
+	CALL	BYTE
+	STOB
+	LOOP	DATA
+	CMP	DI,[TOP]
+	JBE	NOTTOP
+	MOV	[TOP],DI
+NOTTOP:
+	CALL	BYTE		;Checksum
+	CMP	B,[SUM],0
+	JZ	LINE
+BADHEX:
+	MOV	DX,BADMES
+	JP	FAIL
+
+DONE:
+	MOV	[FCB+9],"C"+4F00H	;"CO"
+	MOV	B,[FCB+11],"M"
+	MOV	B,[FCB+12],0
+	MOV	DX,FCB
+	MOV	AH,22		;Create
+	INT	DOS
+	OR	AL,AL
+	JNZ	NOROOM
+	MOV	[FCB+14],1
+	MOV	[FCB+33],0
+	MOV	[FCB+35],0
+	PUSH	DS
+	MOV	DS,[BINSEG]
+	MOV	DX,100H
+	MOV	AH,26
+	INT	DOS
+	POP	DS
+	MOV	CX,[TOP]
+	SUB	CX,100H
+	MOV	DX,FCB
+	MOV	AH,40		;Block write
+	INT	DOS
+	PUSH	AX
+	MOV	DX,FCB
+	MOV	AH,16		;Close
+	INT	DOS
+	POP	AX
+	OR	AL,AL
+	JNZ	NOROOM
+	INT	32
+NOROOM:
+	MOV	DX,FULLMES
+	JMP	FAIL
+
+CHAR:				;Next character of the hex text
+	PUSH	DS
+	MOV	DS,[HEXSEG]
+	LODB
+	POP	DS
+	RET
+
+DIGIT:
+	CALL	CHAR
+	SUB	AL,"0"
+	JB	BADHEX
+	CMP	AL,10
+	JB	RET
+	SUB	AL,7
+	CMP	AL,10
+	JB	BADHEX
+	CMP	AL,16
+	JAE	BADHEX
+	RET
+
+BYTE:				;Two digits into AL, added to SUM. AH kept
+	PUSH	CX
+	CALL	DIGIT
+	MOV	CL,4
+	SHL	AL,CL
+	MOV	CH,AL
+	CALL	DIGIT
+	OR	AL,CH
+	ADD	[SUM],AL
+	POP	CX
+	RET
+
+USAGE:	DB	"Type HEX2BIN and the name of a .HEX file",13,10,"$"
+NOFILE:	DB	"File not found",13,10,"$"
+TOOBIG:	DB	"File too big",13,10,"$"
+BADMES:	DB	"Not a good hex file",13,10,"$"
+FULLMES:DB	"Disk full",13,10,"$"
+
+SUM:	DS	1
+	ALIGN
+TOP:	DS	2
+HEXSEG:	DS	2
+BINSEG:	DS	2

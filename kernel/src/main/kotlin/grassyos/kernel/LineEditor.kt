@@ -31,8 +31,13 @@ class LineEditor(private val bios: Bios) {
     var endedByCtrlZ = false
         private set
 
-    /** Read a line. With [ctrlZEnds], Ctrl-Z ends it too, as the end of a file. */
-    fun readLine(capacity: Int, ctrlZEnds: Boolean = false): ByteArray {
+    /**
+     * Read a line. With [ctrlZEnds], Ctrl-Z ends it too, as the end of a file.
+     * With [start], the editing keys copy from that instead of from the last
+     * line typed.
+     */
+    fun readLine(capacity: Int, ctrlZEnds: Boolean = false, start: ByteArray? = null): ByteArray {
+        if (start != null) template = start
         endedByCtrlZ = false
         val line = ArrayList<Byte>()
         var t = 0

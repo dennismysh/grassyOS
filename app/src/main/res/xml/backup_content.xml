@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Snapshots could push the backup past Android's limit, and then the disk
+     itself would not be backed up either. -->
+<full-backup-content>
+    <exclude domain="file" path="snapshots/" />
+</full-backup-content>
