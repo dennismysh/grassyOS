@@ -106,11 +106,12 @@ leave the phone.
 | | Model | Download | For |
 |---|---|---|---|
 | `AI INSTALL LARGE` | [Gemma 4 E2B](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm) | 2.5 GB | phones with 8 GB of memory or more |
-| `AI INSTALL SMALL` | [MiniCPM5 1B](https://huggingface.co/litert-community/MiniCPM5-1B) | 0.8 GB | other 64-bit phones |
+| `AI INSTALL SMALL` | [Qwen3.5 0.8B](https://huggingface.co/litert-community/Qwen3.5-0.8B) | 0.5 GB | other 64-bit phones; quicker, but makes more mistakes |
 
 `AI INSTALL` alone picks by the phone's memory. Ctrl-C stops a download, and
 the next `AI INSTALL` carries on from there. Each question stands alone, and
 can be up to 8 KB. `AI REMOVE` deletes the model.
+LiteRT-LM keeps a working copy beside it, about 0.8 GB for the large model.
 
 A program opens `AI` for reading and writing, writes a question, and reads the
 answer as it is written.
@@ -135,4 +136,4 @@ under its MIT or Apache 2.0 licence.
 
 The AI device runs [LiteRT-LM](https://github.com/google-ai-edge/LiteRT-LM),
 under the Apache 2.0 licence. The models it can download, Gemma 4 by Google
-and MiniCPM5 by OpenBMB, are under Apache 2.0 too.
+and Qwen3.5 by Alibaba, are under Apache 2.0 too.

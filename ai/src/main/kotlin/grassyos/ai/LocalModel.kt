@@ -38,7 +38,7 @@ class LocalModel(
         val url get() = "https://${model.source}/resolve/$revision/$file"
     }
 
-    private val sources = (if (roomy) listOf(LARGE, SMALL) else listOf(SMALL, LARGE)) + TRIAL
+    private val sources = if (roomy) listOf(LARGE, SMALL) else listOf(SMALL, LARGE)
 
     override val models = sources.map { it.model }
 
@@ -216,25 +216,6 @@ class LocalModel(
     }
 
     companion object {
-        // Being compared for SMALL.
-        private val TRIAL = listOf(
-            Source(
-                AiChip.Model("OLMO", "OLMo 2 1B", "huggingface.co/litert-community/OLMo-2-1B-Instruct", "Apache 2.0", 933_789_696),
-                "c3b75ae5508c144996dafbfef9429454dc9eeff1", "OLMo-2-1B-Instruct_q4_block32_ekv4096.litertlm",
-                "625bacab866b2802524d758cfa16533d47d7a573b81b72087f257b88bff4e17f",
-            ),
-            Source(
-                AiChip.Model("MINI2", "MiniCPM5 2B", "huggingface.co/litert-community/MiniCPM5-2B", "Apache 2.0", 1_553_670_064),
-                "72a33a326fc70f29cc54d19ac83e841926fbd888", "MiniCPM5-2B_int4.litertlm",
-                "05b78bb57dd5ded8a76907cc953cbc57d6261ee9fa66fbfca21ae677a897da45",
-            ),
-            Source(
-                AiChip.Model("QWEN", "Qwen3.5 0.8B", "huggingface.co/litert-community/Qwen3.5-0.8B", "Apache 2.0", 486_539_264),
-                "c35e1d1b0a855f085b3ddd970061b0a409293c47", "Qwen3.5-0.8B_mixed48_h1024.litertlm",
-                "61c65dbcaa86461184df1b60a82941c5d3e65fb535411d1b2192ccf222e98b35",
-            ),
-        )
-
         /** Room for the question and the answer together. */
         const val CONTEXT_TOKENS = 4096
 
@@ -258,18 +239,18 @@ class LocalModel(
             sha256 = "3bbd6af6e175fec302cf1a0ebbbf13a0dd15a446215e20abec980042d9f27415",
         )
 
-        /** For phones with less memory or storage. */
+        /** For phones with less memory or storage; weak at arithmetic. */
         private val SMALL = Source(
             AiChip.Model(
                 size = "SMALL",
-                name = "MiniCPM5 1B",
-                source = "huggingface.co/litert-community/MiniCPM5-1B",
+                name = "Qwen3.5 0.8B",
+                source = "huggingface.co/litert-community/Qwen3.5-0.8B",
                 license = "Apache 2.0",
-                bytes = 792_619_648,
+                bytes = 486_539_264,
             ),
-            revision = "4f39a7a6864dd0cc1ed9361b4ae51e7acd46d86c",
-            file = "minicpm_wi4b32_wi8_afp32.litertlm",
-            sha256 = "ee1b70697ef583c46d26df5772055946d4ca2a9a80b059149bb51f4ab9646863",
+            revision = "c35e1d1b0a855f085b3ddd970061b0a409293c47",
+            file = "Qwen3.5-0.8B_mixed48_h1024.litertlm",
+            sha256 = "61c65dbcaa86461184df1b60a82941c5d3e65fb535411d1b2192ccf222e98b35",
         )
     }
 }

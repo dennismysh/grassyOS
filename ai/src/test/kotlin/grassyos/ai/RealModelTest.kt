@@ -75,10 +75,10 @@ class RealModelTest {
         assertContains(ask(long).lowercase(), "grass")
 
         val before = bios.screen.length
-        kernel.fs.writeFile(listOf("Q.TXT"), "Count from 1 to 2000 in words.".toByteArray(), 1)
+        kernel.fs.writeFile(listOf("Q.TXT"), "Write a long story about a meadow, in at least 1000 words.".toByteArray(), 1)
         val t = thread { shell.execute("copy q.txt ai") }
         val deadline = System.currentTimeMillis() + 120_000
-        while (bios.screen.length < before + 100 && System.currentTimeMillis() < deadline) Thread.sleep(50)
+        while (bios.screen.length < before + 60 && System.currentTimeMillis() < deadline) Thread.sleep(50)
         assertTrue(kernel.interruptDevice())
         t.join(60_000)
         assertTrue(!t.isAlive)
