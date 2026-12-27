@@ -24,9 +24,10 @@ class AndroidBios(
     private val context: Context,
     private val terminal: Terminal,
     override val disk: BlockDevice,
+    phoneDevices: List<Device>,
     chip: AiChip,
 ) : Bios {
-    override val devices: List<Device> = listOf(AiDevice(this, chip))
+    override val devices: List<Device> = phoneDevices + AiDevice(this, chip)
 
     private val keys = LinkedBlockingQueue<Int>()
     @Volatile
