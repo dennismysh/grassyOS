@@ -58,7 +58,7 @@ object DirListing {
         return out
     }
 
-    private fun date(seconds1980: Long, zone: ZoneId): String =
+    fun date(seconds1980: Long, zone: ZoneId): String =
         DATE.format(Instant.ofEpochSecond(seconds1980 + Bios.EPOCH_1980_UNIX).atZone(zone))
 
     private fun fit(s: String, width: Int) = if (s.length <= width) s else s.take(width)

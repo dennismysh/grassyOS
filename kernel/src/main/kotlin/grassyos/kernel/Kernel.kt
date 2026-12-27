@@ -10,7 +10,9 @@ package grassyos.kernel
  * the [FsError] codes, plus the ones in [Errors].
  */
 class Kernel(val bios: Bios) {
-    val fs: GrassFs = GrassFs.mount(bios.disk)
+    /** The mounted disk. [replaceDisk] mounts another, so do not hold on to it. */
+    var fs: GrassFs = mountDisk()
+        private set
 
     /** The line editor. It reads keys through [readKey]. */
     val console = LineEditor(object : Bios by bios {
@@ -238,6 +240,29 @@ class Kernel(val bios: Bios) {
     /** Make everything that runs end, before a power-off. */
     fun close() {
         closing = true
+    }
+
+    private fun mountDisk(): GrassFs {
+        bios.timeMachine?.finishInterrupted()
+        return GrassFs.mount(bios.disk)
+    }
+
+    /**
+     * Let [swap] change the whole disk underneath, then mount what is there.
+     * Refused while a program has files open, because writing them back later
+     * would damage the new disk.
+     */
+    fun replaceDisk(swap: () -> Unit) {
+        if (fs.hasOpenFiles) throw TimeMachine.Problem("A program has files open. Close them first.")
+        flush()
+        try {
+            swap()
+        } finally {
+            fs = mountDisk()
+            program.findResults = emptyList()
+            program.findIndex = 0
+            while (!fs.isFolder(cwd)) cwd = cwd.dropLast(1)
+        }
     }
 
     // --------------------------------------------------------------- paths

@@ -10,6 +10,7 @@ import grassyos.kernel.Bios
 import grassyos.kernel.BlockDevice
 import grassyos.kernel.Device
 import grassyos.kernel.Tone
+import grassyos.kernel.TimeMachine
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingDeque
 import java.util.concurrent.TimeUnit
@@ -24,6 +25,7 @@ class AndroidBios(
     private val terminal: Terminal,
     override val disk: BlockDevice,
     override val devices: List<Device> = emptyList(),
+    override val timeMachine: TimeMachine,
 ) : Bios {
     private val keys = LinkedBlockingDeque<Int>()
     @Volatile
@@ -99,6 +101,11 @@ class AndroidBios(
             context.getSystemService(ClipboardManager::class.java)
                 ?.setPrimaryClip(ClipData.newPlainText("grassyOS", text))
         }
+    }
+
+    override fun giveDisk(snapshot: TimeMachine.Snapshot?): Boolean {
+        DiskSharing.give(context, timeMachine, snapshot)
+        return true
     }
 
     override fun clock(): Long = Bios.clockFromUnixMillis(System.currentTimeMillis())

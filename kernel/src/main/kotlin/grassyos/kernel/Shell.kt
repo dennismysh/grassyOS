@@ -11,7 +11,7 @@ import java.util.Locale
  *
  * Built-in commands: DIR, TYPE, COPY, DEL, REN, MD, RD, CD, CLS, ECHO, PRINT,
  * DATE, TIME, VER, DEVICES and HELP, and for batch files REM, PAUSE, IF, GOTO,
- * SHIFT, CALL and EXIT.
+ * SHIFT, CALL and EXIT. [TimeCommands] has the time-travel commands.
  *
  * `>`, `>>`, `<` and `|` work on every command. What a command writes is kept
  * in memory until it ends, and only then saved, so `SORT < A.TXT > A.TXT` is
@@ -24,6 +24,7 @@ class Shell(
 ) {
     private val bios = kernel.bios
     val runner = WasmRunner(kernel)
+    private val timeCommands = TimeCommands(kernel, ::line, ::fail) { DirListing.date(it, zone) }
 
     /** The exit code of the last program, or 0 or 1 from a file command. */
     private var lastCode = 0
@@ -225,7 +226,10 @@ class Shell(
                 if (args.isEmpty()) line(kernel.cwdString()) else kernel.changeFolder(args[0])
             }
             "PRINT" -> fileCommand { args.singleOrNull()?.let(::print) ?: fail("Usage: PRINT file") }
-            else -> return runProgram(name, rest)
+            else -> {
+                val timeCommand = timeCommands.find(name.uppercase()) ?: return runProgram(name, rest)
+                fileCommand { timeCommand(args) }
+            }
         }
         return true
     }
@@ -436,6 +440,12 @@ class Shell(
         line("PRINT file      send a file to the share sheet")
         line("DEVICES         hardware you can use like files")
         line("SNAKE           play a game")
+        line("SNAP [name]     save the whole disk as it is now")
+        line("SNAP /D name    delete a snapshot")
+        line("SNAPS           list snapshots")
+        line("BACK [name]     put the disk back to a snapshot")
+        line("BACK UNDO       undo the last BACK or disk swap")
+        line("GIVE [name]     hand a copy of the disk to a friend")
         line("CLS, ECHO, VER, HELP")
         line("DATE, TIME      show the date or the time")
         line("NAME [args]     run NAME.WASM or NAME.BAT")

@@ -319,6 +319,65 @@ class GrassFs private constructor(private val dev: BlockDevice, val geometry: Ge
     /** Write everything to the real storage, as 86-DOS's disk reset did. */
     fun flush() = dev.flush()
 
+    // ------------------------------------------------- disks from elsewhere
+
+    /**
+     * Check a disk that came from someone else, so that no file on it can
+     * lead the kernel outside the disk or around a loop. Throws BAD_DISK.
+     */
+    fun check() {
+        walk { }
+    }
+
+    /**
+     * Zero everything that deleted files left behind. Deleting only frees the
+     * clusters and marks the entry, so names and contents stay until reused.
+     */
+    fun wipeDeleted() {
+        val used = walk { slot ->
+            val status = readBytes(slot, 1)[0].toInt() and 0xFF
+            if (status != 1) writeBytes(slot + 1, ByteArray(ENTRY_SIZE - 1))
+        }
+        val zero = ByteArray(geometry.clusterBytes)
+        for (c in 2..geometry.lastCluster) {
+            if (used[c.toInt()]) continue
+            writeBytes(clusterOffset(c), zero)
+            if (fat(c) != 0L) setFat(c, 0)
+        }
+    }
+
+    /**
+     * Visit every folder slot on the disk and return which clusters are in
+     * use. Every chain must stay on the disk, end, and share no cluster.
+     */
+    private fun walk(visit: (Long) -> Unit): BooleanArray {
+        val used = BooleanArray(table.size)
+        fun claim(first: Long): Int {
+            var c = first
+            var count = 0
+            while (true) {
+                if (c !in 2..geometry.lastCluster || used[c.toInt()]) throw FsException(FsError.BAD_DISK)
+                used[c.toInt()] = true
+                count++
+                c = fat(c)
+                if (c >= END_MIN) return count
+            }
+        }
+        claim(ROOT)
+        val folders = ArrayDeque(listOf(ROOT))
+        while (folders.isNotEmpty()) {
+            val folder = folders.removeFirst()
+            for (e in liveEntries(folder)) {
+                if (!validName(e.name)) throw FsException(FsError.BAD_DISK)
+                val clusters = if (e.firstCluster == 0L && !e.isFolder) 0 else claim(e.firstCluster)
+                if (e.size < 0 || e.size > clusters.toLong() * geometry.clusterBytes) throw FsException(FsError.BAD_DISK)
+                if (e.isFolder) folders += e.firstCluster
+            }
+            slots(folder).forEach(visit)
+        }
+        return used
+    }
+
     // ---------------------------------------------------------- open files
 
     // An open file remembers its entry's slot and its clusters. Deleting,
@@ -327,6 +386,9 @@ class GrassFs private constructor(private val dev: BlockDevice, val geometry: Ge
     // IN_USE, and so is opening one file for writing twice.
     private val openCount = HashMap<Long, Int>()
     private val openForWriting = HashSet<Long>()
+
+    /** True while anything on this disk is open. */
+    val hasOpenFiles: Boolean get() = openCount.isNotEmpty()
 
     private fun checkNotOpen(e: Entry) {
         if (e.slot in openCount) throw FsException(FsError.IN_USE)
@@ -443,6 +505,7 @@ class GrassFs private constructor(private val dev: BlockDevice, val geometry: Ge
         const val MAX_NAME = 40
         private const val ENTRY_SIZE = 64
         private const val ROOT = 2L
+        private const val MAX_CLUSTERS = 1L shl 20
         private const val END = 0xFFFFFFFFL
         private const val END_MIN = 0xFFFFFFF8L
 
@@ -477,6 +540,15 @@ class GrassFs private constructor(private val dev: BlockDevice, val geometry: Ge
         fun mount(dev: BlockDevice): GrassFs {
             val sb = ByteArray(dev.sectorSize)
             dev.read(0, sb)
+            val g = readGeometry(sb)
+            if (g.sectorSize != dev.sectorSize || dev.sectorCount < g.totalSectors) throw FsException(FsError.BAD_DISK)
+            return GrassFs(dev, g).also { it.loadTable() }
+        }
+
+        /** How long the disk image starting with sector [sb] is. */
+        fun imageBytes(sb: ByteArray): Long = readGeometry(sb).let { it.totalSectors * it.sectorSize }
+
+        private fun readGeometry(sb: ByteArray): Geometry {
             if (String(sb, 0, 8, Charsets.US_ASCII) != "GRASSFS1") throw FsException(FsError.BAD_DISK)
             if (getLE(sb, 8, 2) != 1L) throw FsException(FsError.BAD_DISK)
             val labelBytes = sb.copyOfRange(40, 64).takeWhile { it != 0.toByte() }.toByteArray()
@@ -487,10 +559,11 @@ class GrassFs private constructor(private val dev: BlockDevice, val geometry: Ge
                 clusterCount = getLE(sb, 28, 4),
                 label = String(labelBytes, Charsets.UTF_8),
             )
-            if (g.sectorSize != dev.sectorSize || getLE(sb, 36, 4) != g.totalSectors || dev.sectorCount < g.totalSectors) {
-                throw FsException(FsError.BAD_DISK)
-            }
-            return GrassFs(dev, g).also { it.loadTable() }
+            // Bounds first, so that nothing below overflows on a damaged disk.
+            val sane = g.sectorSize in 64..65536 && g.clusterShift in 0..10 && g.tableCopies in 1..16 &&
+                g.clusterCount in 1..MAX_CLUSTERS
+            if (!sane || getLE(sb, 36, 4) != g.totalSectors) throw FsException(FsError.BAD_DISK)
+            return g
         }
 
         fun validName(name: String): Boolean {

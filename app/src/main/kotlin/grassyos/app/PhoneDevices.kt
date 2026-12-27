@@ -188,7 +188,7 @@ private class CameraDevice(private val context: Context, private val activity: A
         val file = File(folder, "picture.jpg")
         try {
             file.delete()
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.camera", file)
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
             if (!activity.takePicture(uri)) throw DeviceException("CAM: no picture was taken")
             return BytesStream(shrink(file))
         } finally {
