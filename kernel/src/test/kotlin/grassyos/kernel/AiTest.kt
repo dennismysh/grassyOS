@@ -132,7 +132,7 @@ class AiTest {
         m.shell.execute("copy q.txt ai")
         assertContains(m.bios.screen, "Type AI INSTALL")
         m.shell.execute("type ai")
-        assertContains(m.bios.screen, "AI has not answered anything yet")
+        assertContains(m.bios.screen, "AI has no answer to give yet")
         m.chip.installed = m.chip.models[0]
         m.shell.execute("copy nul ai")
         assertContains(m.bios.screen, "The question is empty")

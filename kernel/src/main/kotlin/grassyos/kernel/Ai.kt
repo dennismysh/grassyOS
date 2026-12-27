@@ -64,7 +64,7 @@ class AiDevice(private val bios: Bios, val chip: AiChip) : Device {
 
     override fun open(read: Boolean, write: Boolean): DeviceStream {
         if (!write) {
-            if (last.isEmpty()) throw DeviceException("AI has not answered anything yet. Try COPY QUESTION.TXT AI")
+            if (last.isEmpty()) throw DeviceException("AI has no answer to give yet. Try COPY QUESTION.TXT AI")
             return BytesStream(last)
         }
         if (chip.installed == null) throw DeviceException("No AI model is installed. Type AI INSTALL")
@@ -78,6 +78,7 @@ class AiDevice(private val bios: Bios, val chip: AiChip) : Device {
         if (size > MAX_QUESTION) {
             throw DeviceException("The question is too long: $size bytes, and AI takes up to $MAX_QUESTION")
         }
+        last = ByteArray(0)
         return Pieces(chip.ask(text))
     }
 

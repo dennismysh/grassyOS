@@ -65,8 +65,14 @@ class RealModelTest {
         ask("Write a haiku about grass.")
         ask("Explain in two sentences what an operating system does.")
         ask("Summarise this in one sentence:\n" + StarterDisk.README)
-        // A long question still leaves room for an answer.
-        ask("Which word is repeated here?\n" + "grass ".repeat(1300))
+        ask("Rewrite politely: send me the report now")
+        ask("A shop sells pens at 3 for 2 dollars. How much do 12 pens cost?")
+        ask("Who wrote Pride and Prejudice, and in what year was it published?")
+        ask("Wie heisst die Hauptstadt von Oesterreich?")
+        // The longest question still leaves room for an answer.
+        val long = "Which word is repeated here?\n" + "grass ".repeat(1300)
+        assertTrue(long.length in 7_500..AiDevice.MAX_QUESTION)
+        assertContains(ask(long).lowercase(), "grass")
 
         val before = bios.screen.length
         kernel.fs.writeFile(listOf("Q.TXT"), "Count from 1 to 2000 in words.".toByteArray(), 1)

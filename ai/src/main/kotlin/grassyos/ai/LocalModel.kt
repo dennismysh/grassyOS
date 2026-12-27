@@ -38,7 +38,7 @@ class LocalModel(
         val url get() = "https://${model.source}/resolve/$revision/$file"
     }
 
-    private val sources = if (roomy) listOf(LARGE, SMALL) else listOf(SMALL, LARGE)
+    private val sources = (if (roomy) listOf(LARGE, SMALL) else listOf(SMALL, LARGE)) + TRIAL
 
     override val models = sources.map { it.model }
 
@@ -209,9 +209,32 @@ class LocalModel(
         throw DeviceException("This machine's processor cannot run the AI model")
     }
 
-    private fun explain(t: Throwable) = "The AI model stopped: ${t.message?.lineSequence()?.first() ?: t}"
+    private fun explain(t: Throwable) = if (t.message.orEmpty().contains("Input token ids are too long")) {
+        "The question is too long for this model"
+    } else {
+        "The AI model stopped: ${t.message?.lineSequence()?.first() ?: t}"
+    }
 
     companion object {
+        // Being compared for SMALL.
+        private val TRIAL = listOf(
+            Source(
+                AiChip.Model("OLMO", "OLMo 2 1B", "huggingface.co/litert-community/OLMo-2-1B-Instruct", "Apache 2.0", 933_789_696),
+                "c3b75ae5508c144996dafbfef9429454dc9eeff1", "OLMo-2-1B-Instruct_q4_block32_ekv4096.litertlm",
+                "625bacab866b2802524d758cfa16533d47d7a573b81b72087f257b88bff4e17f",
+            ),
+            Source(
+                AiChip.Model("MINI2", "MiniCPM5 2B", "huggingface.co/litert-community/MiniCPM5-2B", "Apache 2.0", 1_553_670_064),
+                "72a33a326fc70f29cc54d19ac83e841926fbd888", "MiniCPM5-2B_int4.litertlm",
+                "05b78bb57dd5ded8a76907cc953cbc57d6261ee9fa66fbfca21ae677a897da45",
+            ),
+            Source(
+                AiChip.Model("QWEN", "Qwen3.5 0.8B", "huggingface.co/litert-community/Qwen3.5-0.8B", "Apache 2.0", 486_539_264),
+                "c35e1d1b0a855f085b3ddd970061b0a409293c47", "Qwen3.5-0.8B_mixed48_h1024.litertlm",
+                "61c65dbcaa86461184df1b60a82941c5d3e65fb535411d1b2192ccf222e98b35",
+            ),
+        )
+
         /** Room for the question and the answer together. */
         const val CONTEXT_TOKENS = 4096
 
@@ -219,7 +242,7 @@ class LocalModel(
         private const val FULL = "\n[Cut off here: the answer reached the model's limit.]"
         private const val INSTRUCTION =
             "You are the AI device of grassyOS, a small computer with a text screen. " +
-                "Answer briefly, in plain text without Markdown."
+                "Answer briefly, in plain text without Markdown, in the language of the question."
 
         /** Strong answers; wants a phone with 8 GB of memory. */
         private val LARGE = Source(
