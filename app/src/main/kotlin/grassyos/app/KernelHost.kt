@@ -1,6 +1,10 @@
 package grassyos.app
 
+import android.app.ActivityManager
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import grassyos.ai.LocalModel
 import grassyos.kernel.FileBlockDevice
 import grassyos.kernel.FsException
 import grassyos.kernel.Kernel
@@ -19,6 +23,13 @@ class KernelHost(private val context: Context) {
     val terminal = Terminal()
     private val diskFile = File(context.filesDir, "grassy.img")
 
+    // The model is too big for Android's backups, so it lives outside them.
+    private val chip = LocalModel(
+        folder = File(context.noBackupFilesDir, "ai"),
+        roomy = memoryBytes() >= ROOMY_BYTES,
+        working = { on -> Handler(Looper.getMainLooper()).post { terminal.working.value = on } },
+    )
+
     private var device: FileBlockDevice? = null
     private var bios: AndroidBios? = null
     @Volatile
@@ -32,7 +43,7 @@ class KernelHost(private val context: Context) {
         if (worker?.isAlive == true) return
         if (!diskFile.exists()) newDisk()
         val dev = FileBlockDevice(diskFile, StarterDisk.GEOMETRY.sectorSize)
-        val b = AndroidBios(context.applicationContext, terminal, dev)
+        val b = AndroidBios(context.applicationContext, terminal, dev, chip)
         device = dev
         bios = b
         worker = thread(name = "grassyOS kernel", isDaemon = true) {
@@ -83,6 +94,15 @@ class KernelHost(private val context: Context) {
 
     fun flush() = device?.flush()
 
+    /** The app is out of sight: hand the AI model's memory back. */
+    fun rest() = chip.release()
+
+    private fun memoryBytes(): Long {
+        val info = ActivityManager.MemoryInfo()
+        context.getSystemService(ActivityManager::class.java).getMemoryInfo(info)
+        return info.totalMem
+    }
+
     fun exportDisk(out: OutputStream) {
         flush()
         diskFile.inputStream().use { it.copyTo(out) }
@@ -115,5 +135,10 @@ class KernelHost(private val context: Context) {
         FileBlockDevice(diskFile, g.sectorSize).use { dev ->
             StarterDisk.create(dev, grassyos.kernel.Bios.clockFromUnixMillis(System.currentTimeMillis()))
         }
+    }
+
+    private companion object {
+        /** An 8 GB phone reports a little over 7 GB; a 6 GB one, under 6. */
+        const val ROOMY_BYTES = 6_500_000_000L
     }
 }

@@ -15,6 +15,9 @@ class Terminal(private val maxLines: Int = 2000) {
     val lines = mutableStateListOf("")
     val version = mutableStateOf(0)
 
+    /** True during long AI work, when the phone should not fall asleep. */
+    val working = mutableStateOf(false)
+
     private var column = 0
     private val pending = ByteArrayOutputStream()
 

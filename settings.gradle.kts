@@ -17,6 +17,8 @@ dependencyResolutionManagement {
     repositories {
         google {
             content {
+                // LiteRT-LM, which runs the AI device's model.
+                includeGroupByRegex("com\\.google\\.ai\\.edge.*")
                 includeGroupByRegex("com\\.android.*")
                 includeGroupByRegex("com\\.google\\.android.*")
                 includeGroupByRegex("androidx.*")
@@ -31,6 +33,9 @@ rootProject.name = "grassyOS"
 
 // The kernel is plain Kotlin and builds anywhere with a JDK.
 include(":kernel")
+
+// The AI device's model runner. It also runs on a computer, where its tests do.
+include(":ai")
 
 // The Android app needs the Android SDK. Leave it out where there is none, so
 // the kernel and its tests still build on a machine without the SDK.

@@ -6,8 +6,11 @@ import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import grassyos.kernel.AiChip
+import grassyos.kernel.AiDevice
 import grassyos.kernel.Bios
 import grassyos.kernel.BlockDevice
+import grassyos.kernel.Device
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -21,7 +24,10 @@ class AndroidBios(
     private val context: Context,
     private val terminal: Terminal,
     override val disk: BlockDevice,
+    chip: AiChip,
 ) : Bios {
+    override val devices: List<Device> = listOf(AiDevice(this, chip))
+
     private val keys = LinkedBlockingQueue<Int>()
     @Volatile
     private var closed = false

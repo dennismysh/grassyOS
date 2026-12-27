@@ -1,0 +1,90 @@
+package grassyos.ai
+
+import grassyos.kernel.AiDevice
+import grassyos.kernel.Bios
+import grassyos.kernel.Kernel
+import grassyos.kernel.MemoryBlockDevice
+import grassyos.kernel.Shell
+import grassyos.kernel.StarterDisk
+import java.io.File
+import kotlin.concurrent.thread
+import kotlin.test.Test
+import kotlin.test.assertContains
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * Downloads a real model and asks it questions through the shell, as on the
+ * phone. Runs only when GRASSYOS_AI_MODEL names a size, LARGE or SMALL.
+ */
+class RealModelTest {
+    private class ScreenBios(override val disk: MemoryBlockDevice, folder: File) : Bios {
+        private val text = StringBuffer()
+        val screen get() = text.toString()
+        val chip = LocalModel(folder, roomy = true)
+        override val devices = listOf(AiDevice(this, chip))
+        override fun conStatus() = true
+        override fun conIn() = 'y'.code
+        override fun conOut(bytes: ByteArray, offset: Int, length: Int) {
+            text.append(String(bytes, offset, length, Charsets.UTF_8))
+        }
+        override fun print(text: String) = Unit
+        override fun auxIn() = ""
+        override fun auxOut(text: String) = Unit
+        override fun clock() = 1L
+    }
+
+    @Test
+    fun `installs a model, answers, stops on ctrl-c and answers again`() {
+        val size = System.getenv("GRASSYOS_AI_MODEL") ?: return
+        val folder = File("build/ai-model").absoluteFile
+        folder.deleteRecursively()
+        val disk = MemoryBlockDevice(512, StarterDisk.GEOMETRY.totalSectors)
+        StarterDisk.create(disk, 1)
+        val bios = ScreenBios(disk, folder)
+        val kernel = Kernel(bios)
+        val shell = Shell(kernel)
+
+        fun ask(question: String): String {
+            kernel.fs.writeFile(listOf("Q.TXT"), question.toByteArray(), 1)
+            val start = System.nanoTime()
+            shell.execute("copy q.txt ai")
+            val seconds = (System.nanoTime() - start) / 1_000_000_000.0
+            shell.execute("copy ai a.txt")
+            val answer = String(kernel.fs.readFile(listOf("A.TXT")))
+            println("Q: ${question.take(100)}\nA (%.1f s): $answer".format(seconds))
+            return answer
+        }
+
+        shell.execute("ai install $size")
+        assertEquals(size, bios.chip.installed?.size, bios.screen.takeLast(500))
+
+        assertContains(ask("What is the capital of France?"), "Paris")
+        assertContains(ask("What is 6 times 7?"), "42")
+        // The one before must not leak into the next.
+        ask("Write a haiku about grass.")
+        ask("Explain in two sentences what an operating system does.")
+        ask("Summarise this in one sentence:\n" + StarterDisk.README)
+        // A long question still leaves room for an answer.
+        ask("Which word is repeated here?\n" + "grass ".repeat(1300))
+
+        val before = bios.screen.length
+        kernel.fs.writeFile(listOf("Q.TXT"), "Count from 1 to 2000 in words.".toByteArray(), 1)
+        val t = thread { shell.execute("copy q.txt ai") }
+        val deadline = System.currentTimeMillis() + 120_000
+        while (bios.screen.length < before + 100 && System.currentTimeMillis() < deadline) Thread.sleep(50)
+        assertTrue(kernel.interruptDevice())
+        t.join(60_000)
+        assertTrue(!t.isAlive)
+        assertTrue(bios.screen.trimEnd().endsWith("^C"))
+
+        assertContains(ask("What is the capital of Japan?"), "Tokyo")
+        bios.chip.release()
+        assertContains(ask("What is the capital of Italy?"), "Rome")
+
+        println("Files: " + folder.listFiles()!!.joinToString { "${it.name} ${it.length() / 1_000_000} MB" })
+        println(File("/proc/self/status").readLines().filter { it.startsWith("VmHWM") || it.startsWith("RssAnon") })
+        shell.execute("ai remove")
+        assertEquals(0, folder.listFiles()!!.size)
+    }
+}

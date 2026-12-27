@@ -40,6 +40,9 @@ android {
 
 dependencies {
     implementation(project(":kernel"))
+    implementation(project(":ai"))
+    // Runs the AI device's model on the phone. Same version as in ai/.
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0")
     implementation(platform("androidx.compose:compose-bom:2025.10.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")

@@ -9,7 +9,7 @@ import java.time.format.DateTimeFormatter
  * built-in commands, and any `.wasm` program on the disk run by name.
  *
  * Built-in commands: DIR, TYPE, COPY, DEL, REN, MD, RD, CD, CLS, ECHO, PRINT,
- * VER, DEVICES and HELP.
+ * VER, DEVICES, AI and HELP.
  */
 class Shell(
     private val kernel: Kernel,
@@ -67,6 +67,7 @@ class Shell(
                 "PRINT" -> args.singleOrNull()?.let { print(it) } ?: line("Usage: PRINT file")
                 "VER" -> line("grassyOS ${versionString()}")
                 "DEVICES" -> devices()
+                "AI" -> ai(args.map { it.uppercase() })
                 "HELP" -> help()
                 else -> runProgram(name, rest)
             }
@@ -164,6 +165,65 @@ class Shell(
         line("Sent ${file} to the printer.")
     }
 
+    /** Install, remove or describe the model behind the AI device. */
+    private fun ai(args: List<String>) {
+        val chip = kernel.devices.firstNotNullOfOrNull { (it as? AiDevice)?.chip }
+            ?: throw DeviceException("This machine has no AI device")
+        val chosen = if (args.size == 2) chip.models.firstOrNull { it.size == args[1] } else chip.models.first()
+        when {
+            args.isEmpty() -> aiStatus(chip)
+            args[0] == "INSTALL" && args.size <= 2 && chosen != null -> aiInstall(chip, chosen)
+            args == listOf("REMOVE") -> {
+                kernel.interruptible { chip.remove() }
+                line("The AI model is removed.")
+            }
+            else -> line("Usage: AI, AI INSTALL [${chip.models.joinToString("|") { it.size }}] or AI REMOVE")
+        }
+    }
+
+    private fun aiStatus(chip: AiChip) {
+        val now = chip.installed
+        if (now == null) {
+            line("No AI model is installed. AI INSTALL fetches one:")
+            line()
+            for (m in chip.models) line("${m.size.padEnd(8)}${m.name}, ${gigabytes(m.bytes)}")
+            line()
+            line("It then answers on this phone, without a network.")
+        } else {
+            line("${now.name} answers on this phone, without a network.")
+            line("From ${now.source}, ${now.license} licence")
+            line()
+            line("COPY QUESTION.TXT AI   ask what a file says")
+            line("COPY AI ANSWER.TXT     keep the last answer")
+        }
+    }
+
+    private fun aiInstall(chip: AiChip, model: AiChip.Model) {
+        if (chip.installed == model) return line("${model.name} is already installed.")
+        line("${model.name}, from ${model.source}")
+        out("Download ${gigabytes(model.bytes)}? Wi-Fi is best. (Y/N) ")
+        val key = bios.conIn()
+        if (key == 3 || key < 0) throw Kernel.CtrlC()
+        val yes = key.toChar().uppercaseChar() == 'Y'
+        line(if (yes) "Y" else "N")
+        if (!yes) return
+        var shown = -1L
+        try {
+            kernel.interruptible {
+                chip.install(model) { done ->
+                    val percent = done * 100 / model.bytes
+                    if (percent != shown) out("\r$percent%")
+                    shown = percent
+                }
+            }
+        } finally {
+            if (shown >= 0) line()
+        }
+        line("Ready. Try COPY README.TXT AI")
+    }
+
+    private fun gigabytes(bytes: Long) = "%.1f GB".format(java.util.Locale.ROOT, bytes / 1e9)
+
     private fun help() {
         line("DIR [path]      list a folder")
         line("TYPE file       show a file")
@@ -175,6 +235,7 @@ class Shell(
         line("CD [folder]     change or show the current folder")
         line("PRINT file      send a file to the share sheet")
         line("DEVICES         hardware you can use like files")
+        line("AI              set up the AI device")
         line("CLS, ECHO, VER, HELP")
         line("NAME [args]     run the program NAME.WASM")
     }

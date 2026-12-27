@@ -46,6 +46,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -77,6 +78,11 @@ class MainActivity : ComponentActivity() {
         // Like 86-DOS's disk reset: get everything onto the disk image, in
         // case Android closes the app in the background.
         host.flush()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) host.rest()
     }
 
     override fun onDestroy() {
@@ -119,6 +125,9 @@ fun GrassyScreen(host: KernelHost) {
         if (terminal.lines.isNotEmpty()) listState.scrollToItem(terminal.lines.lastIndex)
     }
     LaunchedEffect(Unit) { focus.requestFocus() }
+
+    val view = LocalView.current
+    LaunchedEffect(terminal.working.value) { view.keepScreenOn = terminal.working.value }
 
     Column(
         Modifier
