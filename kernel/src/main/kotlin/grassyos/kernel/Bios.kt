@@ -36,6 +36,47 @@ interface Bios {
     /** Seconds since 1980-01-01 00:00 UTC, the epoch of 86-DOS dates. */
     fun clock(): Long
 
+    /**
+     * How many characters fit on one line of the screen. The shell lays out
+     * DIR to fit. 80 for a classic terminal; the Android app measures it.
+     */
+    val columns: Int get() = 80
+
+    /** The screen, for programs that place the cursor or use color. */
+    val textScreen: TextScreen? get() = null
+
+    /** The screen for programs that draw pictures. */
+    val pixelScreen: PixelScreen? get() = null
+
+    /** Play [tone] after those already waiting, without waiting for it. */
+    fun play(tone: Tone) {}
+
+    /** Stop the sound and forget the tones still waiting. */
+    fun silence() {}
+
+    /** Milliseconds from a fixed moment. Never goes backwards. */
+    fun ticks(): Long = System.nanoTime() / 1_000_000
+
+    /** Wait up to [millis] for a key, without taking it. True when one is waiting. */
+    fun waitKey(millis: Long): Boolean {
+        val end = ticks() + millis
+        while (!conStatus()) {
+            val left = end - ticks()
+            if (left <= 0) return false
+            Thread.sleep(minOf(left, 5))
+        }
+        return true
+    }
+
+    /** Snapshots of the disk. Null on a machine with nowhere to keep them. */
+    val timeMachine: TimeMachine? get() = null
+
+    /**
+     * Offer a copy of the disk, or of [snapshot], to someone else. The Android
+     * app opens the share sheet. False if this machine has no way to do it.
+     */
+    fun giveDisk(snapshot: TimeMachine.Snapshot?): Boolean = false
+
     companion object {
         /** 1980-01-01 00:00 UTC in Unix seconds. */
         const val EPOCH_1980_UNIX = 315_532_800L

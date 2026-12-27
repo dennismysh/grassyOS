@@ -3,3 +3,4 @@
 *.wasm binary
 *.jar binary
 *.png binary
+kernel/src/main/resources/grassyos/programs/*.BAT text eol=crlf

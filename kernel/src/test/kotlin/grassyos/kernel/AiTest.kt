@@ -89,6 +89,15 @@ class AiTest {
     }
 
     @Test
+    fun `a question can come from ECHO and an answer go through a pipe`() {
+        val m = Machine()
+        m.shell.execute("echo What is 6 x 7? > ai")
+        assertEquals(listOf("What is 6 x 7?"), m.chip.asked)
+        m.shell.execute("type ai | find \"answer\" > found.txt")
+        assertEquals("the answer\r\n", m.file("FOUND.TXT"))
+    }
+
+    @Test
     fun `a program asks and reads the answer, and the screen stays its own`() {
         val m = Machine()
         val mem = ArrayMemory(1024)

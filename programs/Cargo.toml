@@ -2,7 +2,9 @@
 #   cargo build --release --target wasm32-unknown-unknown
 # Each program becomes target/wasm32-unknown-unknown/release/<name>.wasm.
 [workspace]
-members = ["grassy-rt", "hello", "spin"]
+members = ["grassy-rt", "grassy-std", "hello", "snake", "spin", "sort", "find", "chain", "basrt", "basic", "edit", "i8086", "dos86", "dos86-disk"]
+# dos86-disk runs on the development machine, not in grassyOS.
+default-members = ["grassy-rt", "grassy-std", "hello", "snake", "spin", "sort", "find", "chain", "basrt", "basic", "edit", "i8086", "dos86"]
 resolver = "2"
 
 [profile.release]
@@ -11,3 +13,11 @@ lto = true
 panic = "abort"
 codegen-units = 1
 strip = true
+
+# The 8086 runs inside the kernel's WebAssembly interpreter, so it is built for
+# speed rather than size.
+[profile.release.package.i8086]
+opt-level = 3
+
+[profile.release.package.dos86]
+opt-level = 3
