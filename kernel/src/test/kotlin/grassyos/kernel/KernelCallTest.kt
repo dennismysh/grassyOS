@@ -52,7 +52,7 @@ class KernelCallTest {
 
     @Test
     fun `find lists matches as 64-byte entries`() {
-        val len = put(0, "*.WASM")
+        val len = put(0, "H*.WASM")
         assertEquals(0, call(24, 0, 0, len, 400))
         assertEquals("HELLO.WASM", String(mem.bytes, 400 + 24, mem.bytes[400 + 2].toInt()))
         assertEquals(FsError.NOT_FOUND.code.toLong(), call(24, 1, 0, 0, 400))
@@ -121,5 +121,41 @@ class KernelCallTest {
             stopper.join()
             kernel.programEnded()
         }
+    }
+
+    @Test
+    fun `pictures are shown whole and only at the size asked for`() {
+        assertEquals(Kernel.Errors.BAD_CALL.toLong(), call(55, 0, 6), "no picture yet")
+        assertEquals(Kernel.Errors.BAD_CALL.toLong(), call(54, 321, 10))
+        assertEquals(0, call(54, 3, 2))
+        assertEquals(List(6) { 0.toByte() }, bios.pixelScreen.picture!!.pixels.toList())
+        byteArrayOf(0, 1, 2, 3, 4, 15).copyInto(mem.bytes, 10)
+        assertEquals(0, call(55, 10, 6))
+        mem.bytes.fill(7)
+        assertEquals(Palette.ARGB[15], bios.pixelScreen.picture!!.toArgb()[5])
+        assertEquals(Kernel.Errors.BAD_CALL.toLong(), call(55, 10, 5))
+        assertEquals(Kernel.Errors.BAD_POINTER.toLong(), call(55, 4093, 6))
+        assertEquals(0, call(54, 0, 0))
+        assertEquals(null, bios.pixelScreen.picture)
+    }
+
+    @Test
+    fun `sound queues tones and silence clears them`() {
+        assertEquals(0, call(56, 440, 100))
+        assertEquals(0, call(56, 0, 50))
+        assertEquals(listOf(Tone(440, 100), Tone(0, 50)), bios.tones.toList())
+        assertEquals(Kernel.Errors.BAD_CALL.toLong(), call(56, 5, 100))
+        assertEquals(Kernel.Errors.BAD_CALL.toLong(), call(56, 440, 10_001))
+        assertEquals(0, call(56, 0, 0))
+        assertEquals(emptyList(), bios.tones.toList())
+    }
+
+    @Test
+    fun `a tone is a square wave of its frequency and length`() {
+        val s = Tone(100, 1000).samples(8000)
+        assertEquals(8000, s.size)
+        val rises = (1 until s.size).count { s[it - 1] < 0 && s[it] > 0 }
+        assertEquals(99, rises)
+        assertTrue(Tone(0, 10).samples(8000).all { it == 0.toShort() })
     }
 }

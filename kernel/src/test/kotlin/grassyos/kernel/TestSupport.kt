@@ -1,6 +1,7 @@
 package grassyos.kernel
 
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
@@ -14,6 +15,13 @@ class FakeBios(
 ) : Bios {
     override val textScreen = TextScreen().also { it.columns = columns }
     override var columns: Int by textScreen::columns
+    override val pixelScreen = PixelScreen()
+    val tones = CopyOnWriteArrayList<Tone>()
+    override fun play(tone: Tone) {
+        tones += tone
+    }
+
+    override fun silence() = tones.clear()
     val input = LinkedBlockingQueue<Int>()
     private val output = StringBuilder()
     val printed = ArrayList<String>()

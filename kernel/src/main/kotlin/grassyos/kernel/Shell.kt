@@ -133,6 +133,7 @@ class Shell(
         line("RD folder       remove an empty folder")
         line("CD [folder]     change or show the current folder")
         line("PRINT file      send a file to the share sheet")
+        line("SNAKE           play a game")
         line("CLS, ECHO, VER, HELP")
         line("NAME [args]     run the program NAME.WASM")
     }
@@ -151,8 +152,10 @@ class Shell(
     }
 
     private fun runProgram(name: String, args: String) {
-        val path = findProgram(name) ?: return line("Bad command or file name")
-        when (val r = runner.run(kernel.fs.readFile(path), args)) {
+        val program = findProgram(name)?.let(kernel.fs::readFile)
+            ?: StarterDisk.builtIn(name)
+            ?: return line("Bad command or file name")
+        when (val r = runner.run(program, args)) {
             is WasmRunner.Result.Exited -> if (r.code != 0) line("Program ended with code ${r.code}")
             WasmRunner.Result.Interrupted -> line("^C")
             is WasmRunner.Result.Crashed -> line("Program stopped: ${r.reason}")

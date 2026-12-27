@@ -11,6 +11,8 @@ object StarterDisk {
         label = "GRASSY",
     )
 
+    private val PROGRAMS = listOf("HELLO.WASM", "SNAKE.WASM")
+
     val README = """
         Welcome to grassyOS.
 
@@ -21,18 +23,26 @@ object StarterDisk {
           HELLO         run HELLO.WASM, the first grassyOS program
           HELLO hi      run it with a command line
           TYPE README.TXT
+          SNAKE         play a game: swipe or use the arrow keys
           HELP          every built-in command
 
     """.trimIndent().replace("\n", "\r\n")
 
-    /** Format [dev] and copy in README.TXT and HELLO.WASM. */
+    /** Format [dev] and copy in README.TXT and the programs. */
     fun create(dev: BlockDevice, time: Long): GrassFs {
         val fs = GrassFs.format(dev, GEOMETRY)
         fs.writeFile(listOf("README.TXT"), README.toByteArray(Charsets.UTF_8), time)
-        fs.writeFile(listOf("HELLO.WASM"), program("HELLO.WASM"), time)
+        for (name in PROGRAMS) fs.writeFile(listOf(name), program(name), time)
         fs.flush()
         return fs
     }
+
+    /**
+     * A built-in program by the name typed at the prompt, or null. The shell
+     * tries these last, so a disk made before a program existed can run it.
+     */
+    fun builtIn(name: String): ByteArray? =
+        PROGRAMS.firstOrNull { GrassFs.sameName(it, name) || GrassFs.sameName(it, "$name.WASM") }?.let(::program)
 
     fun program(name: String): ByteArray =
         StarterDisk::class.java.getResourceAsStream("/grassyos/programs/$name")?.use { it.readBytes() }

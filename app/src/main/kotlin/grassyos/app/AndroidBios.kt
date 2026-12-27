@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import grassyos.kernel.Bios
 import grassyos.kernel.BlockDevice
+import grassyos.kernel.Tone
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingDeque
 import java.util.concurrent.TimeUnit
@@ -26,6 +27,8 @@ class AndroidBios(
 
     override val columns: Int get() = terminal.screen.columns
     override val textScreen get() = terminal.screen
+    override val pixelScreen get() = terminal.pixels
+    private val speaker = Speaker()
     private val main = Handler(Looper.getMainLooper())
 
     /** Called by the screen for every key. */
@@ -56,6 +59,10 @@ class AndroidBios(
     override fun conOut(bytes: ByteArray, offset: Int, length: Int) {
         terminal.screen.write(bytes, offset, length)
     }
+
+    override fun play(tone: Tone) = speaker.play(tone)
+
+    override fun silence() = speaker.silence()
 
     override fun print(text: String) {
         main.post {

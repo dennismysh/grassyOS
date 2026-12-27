@@ -42,6 +42,15 @@ interface Bios {
     /** The screen, for programs that place the cursor or use color. */
     val textScreen: TextScreen? get() = null
 
+    /** The screen for programs that draw pictures. */
+    val pixelScreen: PixelScreen? get() = null
+
+    /** Play [tone] after those already waiting, without waiting for it. */
+    fun play(tone: Tone) {}
+
+    /** Stop the sound and forget the tones still waiting. */
+    fun silence() {}
+
     /** Milliseconds from a fixed moment. Never goes backwards. */
     fun ticks(): Long = System.nanoTime() / 1_000_000
 

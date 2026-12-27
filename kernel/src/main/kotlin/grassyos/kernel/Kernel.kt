@@ -338,6 +338,33 @@ class Kernel(val bios: Bios) {
             sleep(a.toLong(), wake = b != 0)
             if (bios.conStatus()) 1 else 0
         }
+        // pixels(width, height): show pictures of this size, up to 320 by
+        // 320, starting with black; 0, 0 goes back to text
+        54 -> {
+            val s = bios.pixelScreen ?: return Errors.UNSUPPORTED.toLong()
+            when {
+                a == 0 && b == 0 -> s.stop()
+                a in 1..PixelScreen.MAX_SIDE && b in 1..PixelScreen.MAX_SIDE -> s.start(a, b)
+                else -> return Errors.BAD_CALL.toLong()
+            }
+            0
+        }
+        // draw(pointer, length): a whole picture, one byte for each pixel from
+        // the top left, row by row, holding a color from 0 to 15
+        55 -> {
+            val s = bios.pixelScreen ?: return Errors.UNSUPPORTED.toLong()
+            val now = s.picture
+            if (now == null || b != now.width * now.height) return Errors.BAD_CALL.toLong()
+            s.draw(mem.bytes(a, b))
+            0
+        }
+        // sound(hertz, milliseconds): play a tone after those already waiting,
+        // and return at once. 0 hertz is a rest; 0, 0 silences everything
+        56 -> {
+            if ((a != 0 && a !in 20..20_000) || b !in 0..10_000) return Errors.BAD_CALL.toLong()
+            if (b > 0) bios.play(Tone(a, b)) else if (a == 0) bios.silence()
+            0
+        }
         else -> Errors.BAD_CALL.toLong()
     }
 
@@ -376,7 +403,9 @@ class Kernel(val bios: Bios) {
     /** A program has ended, however it ended: clean up after it. */
     fun programEnded() {
         programRunning = false
+        if (stopAsked) bios.silence()
         stopAsked = false
+        bios.pixelScreen?.stop()
         bios.textScreen?.endProgram()
         closeAll()
     }

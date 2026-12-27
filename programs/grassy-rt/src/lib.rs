@@ -6,6 +6,8 @@
 //! Results of zero or more mean success; negative results are error codes.
 #![no_std]
 
+pub mod pixels;
+
 #[link(wasm_import_module = "grassy")]
 extern "C" {
     #[link_name = "syscall"]
@@ -37,6 +39,9 @@ pub mod call {
     pub const ERASE_LINE: i32 = 51;
     pub const CLOCK: i32 = 52;
     pub const SLEEP: i32 = 53;
+    pub const PIXELS: i32 = 54;
+    pub const DRAW: i32 = 55;
+    pub const SOUND: i32 = 56;
 }
 
 /// End the program with a status code. Does not return.
@@ -144,6 +149,17 @@ pub fn sleep(milliseconds: i32) {
 /// waiting.
 pub fn wait_key(milliseconds: i32) -> bool {
     syscall(call::SLEEP, milliseconds, 1, 0, 0) == 1
+}
+
+/// Play a tone after those already waiting, and return at once. A frequency
+/// of 0 is a rest.
+pub fn sound(hertz: i32, milliseconds: i32) {
+    syscall(call::SOUND, hertz, milliseconds, 0, 0);
+}
+
+/// Stop the sound and forget the tones still waiting.
+pub fn silence() {
+    syscall(call::SOUND, 0, 0, 0, 0);
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

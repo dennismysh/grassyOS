@@ -19,6 +19,10 @@ Kernel version 0.1
 You typed: there
 ```
 
+Type `SNAKE` for a game. Swipe or use the arrow keys to steer, tap or press
+Enter to play again, and press Q to quit. The best score is kept in
+`SNAKE.TOP`.
+
 ## Layout
 
 | Folder | What it holds |
@@ -27,7 +31,7 @@ You typed: there
 | `spec/testdisks` | Disk images written by the model, with the scripts that made them and listings of their files. The Kotlin kernel must produce the same bytes. |
 | `kernel` | The kernel in plain Kotlin: GrassFS, the numbered system calls, the 86-DOS line editor, the shell, and the WebAssembly runner (Chasm). No Android code, so it builds and tests on any JDK. |
 | `app` | The Android app: a Compose terminal, and the hardware layer (screen and keyboard, share sheet as printer, clipboard as aux, a disk image file). |
-| `programs` | `grassy-rt`, the small Rust library a program uses to call the kernel, and the HELLO and SPIN programs. |
+| `programs` | `grassy-rt`, the small Rust library a program uses to call the kernel, and the HELLO, SNAKE and SPIN programs. |
 | `reference/paterson-listings` | Tim Paterson's 1981 DOS listings, as transcribed by the Paterson Listings project, with their own licence and README. |
 
 ## Building
@@ -67,6 +71,24 @@ A grassyOS program is a WebAssembly module that imports one function,
 exports `_start`. `n` is the call number; results of zero or more mean
 success, negative results are error codes. See `programs/grassy-rt` and the
 call table in `kernel/src/main/kotlin/grassyos/kernel/Kernel.kt`.
+
+Calls 48 to 56 are for the screen, the clock and sound:
+
+| Call | Arguments | What it does |
+|---|---|---|
+| 48 `screen_size` | | columns * 65536 + rows |
+| 49 `cursor` | sub, column, row | 0 moves it, 1 returns column * 65536 + row, 2 hides it, 3 shows it |
+| 50 `color` | foreground, background | 0 to 15 as on the IBM PC, or -1 for the screen's own color |
+| 51 `erase_line` | | clears from the cursor to the end of the line |
+| 52 `clock` | sub | 0 milliseconds for timing, 1 seconds since 1980-01-01 UTC |
+| 53 `sleep` | milliseconds, wake | with wake 1, a key ends it early; returns 1 if a key is waiting |
+| 54 `pixels` | width, height | shows pictures of this size, up to 320 by 320; 0, 0 goes back to text |
+| 55 `draw` | pointer, length | a whole picture, one byte (color 0 to 15) for each pixel |
+| 56 `sound` | hertz, milliseconds | queues a tone and returns at once; 0, 0 silences everything |
+
+Arrow keys arrive as ESC and a letter: A up, B down, C right, D left.
+`programs/snake` uses most of these. After changing a built-in program, copy
+its `.wasm` file to `kernel/src/main/resources/grassyos/programs`.
 
 ## Credits
 

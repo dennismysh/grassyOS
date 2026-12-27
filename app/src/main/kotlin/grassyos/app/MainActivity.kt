@@ -1,5 +1,6 @@
 package grassyos.app
 
+import android.graphics.Bitmap
 import android.os.Bundle
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.activity.ComponentActivity
@@ -7,8 +8,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,13 +45,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -63,7 +72,9 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import grassyos.kernel.Palette
+import grassyos.kernel.PixelScreen
 import grassyos.kernel.TextScreen
+import kotlin.math.abs
 
 private val Screen = Color(0xFF10200F)
 private val Phosphor = Color(0xFFB8F0A8)
@@ -129,6 +140,7 @@ fun GrassyScreen(host: KernelHost) {
     var field by remember { mutableStateOf(TextFieldValue(" ", TextRange(1))) }
 
     val shown = terminal.shown.value
+    val picture = terminal.picture.value
 
     LaunchedEffect(shown) { listState.scrollToItem(shown.lines.lastIndex) }
     LaunchedEffect(Unit) { focus.requestFocus() }
@@ -162,6 +174,7 @@ fun GrassyScreen(host: KernelHost) {
                     Text(styled(line, cursor), color = Phosphor, style = TerminalText)
                 }
             }
+            picture?.let { PixelView(it, host) }
         }
 
         Row(
@@ -169,12 +182,15 @@ fun GrassyScreen(host: KernelHost) {
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             KeyButton("Ctrl-C") { host.ctrlC() }
-            for ((label, letter) in editKeys) {
-                KeyButton(label) { host.keys(byteArrayOf(27, letter[0].code.toByte())) }
-            }
-            KeyButton(if (insert) "Ins on" else "Ins off") {
-                insert = !insert
-                host.keys(byteArrayOf(27, (if (insert) 'P' else 'Q').code.toByte()))
+            // While a program draws pictures, its keys come first.
+            if (picture == null) {
+                for ((label, letter) in editKeys) {
+                    KeyButton(label) { host.keys(byteArrayOf(27, letter[0].code.toByte())) }
+                }
+                KeyButton(if (insert) "Ins on" else "Ins off") {
+                    insert = !insert
+                    host.keys(byteArrayOf(27, (if (insert) 'P' else 'Q').code.toByte()))
+                }
             }
             for ((label, letter) in arrowKeys) {
                 KeyButton(label) { host.arrow(letter) }
@@ -232,6 +248,46 @@ fun GrassyScreen(host: KernelHost) {
             singleLine = true,
         )
     }
+}
+
+/**
+ * A program's picture, as large as fits with its pixels kept sharp. A swipe
+ * sends an arrow key, and goes on sending them as the finger turns; a tap
+ * sends Enter.
+ */
+@Composable
+private fun PixelView(picture: PixelScreen.Picture, host: KernelHost) {
+    val image = remember(picture) {
+        Bitmap.createBitmap(picture.toArgb(), picture.width, picture.height, Bitmap.Config.ARGB_8888).asImageBitmap()
+    }
+    Image(
+        bitmap = image,
+        contentDescription = "Picture drawn by the running program",
+        contentScale = ContentScale.Fit,
+        filterQuality = FilterQuality.None,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Screen)
+            .pointerInput(host) { detectTapGestures { host.key(13) } }
+            .pointerInput(host) {
+                val far = 24.dp.toPx()
+                var moved = Offset.Zero
+                detectDragGestures(onDragStart = { moved = Offset.Zero }) { change, by ->
+                    change.consume()
+                    moved += by
+                    if (maxOf(abs(moved.x), abs(moved.y)) >= far) {
+                        host.arrow(
+                            when {
+                                abs(moved.x) > abs(moved.y) -> if (moved.x > 0) 'C' else 'D'
+                                moved.y > 0 -> 'B'
+                                else -> 'A'
+                            },
+                        )
+                        moved = Offset.Zero
+                    }
+                }
+            },
+    )
 }
 
 /** A line in its colors, with the cursor drawn in reverse at [cursor], or not at all if it is -1. */
