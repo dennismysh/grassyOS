@@ -76,5 +76,7 @@ image** to bring it back.
 
 Raise `versionCode` and `versionName` in `app/build.gradle.kts` and `VERSION`
 in `Kernel.kt`, write the notes in `docs/releases/v0.2.md` (named after the
-tag), merge, then push the tag `v0.2`. CI publishes the release with the
-signed APK, or with the debug APK if the secrets are not set.
+tag), and merge. Then push the tag `v0.2`, or make it on GitHub's
+[new release page](https://github.com/dennismysh/grassyOS/releases/new). CI
+fills in the notes and adds the signed APK, or the debug APK if the secrets
+are not set.
