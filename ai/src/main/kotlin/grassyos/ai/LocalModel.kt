@@ -17,7 +17,6 @@ import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
-import kotlin.random.Random
 
 /**
  * The AI chip made of LiteRT-LM and a model from Hugging Face, kept in
@@ -113,14 +112,9 @@ class LocalModel(
                 ready.createConversation(
                     ConversationConfig(
                         systemInstruction = Contents.of(INSTRUCTION),
-                        // Cooler than the models' own setting, at which the small
-                        // one now and then gets a fact it knows wrong.
-                        samplerConfig = SamplerConfig(
-                            topK = 40,
-                            topP = 0.95,
-                            temperature = 0.3,
-                            seed = Random.nextInt(1, Int.MAX_VALUE),
-                        ),
+                        // Always the likeliest word: with any chance in it, the
+                        // small model often gets easy facts wrong.
+                        samplerConfig = SamplerConfig(topK = 1, topP = 1.0, temperature = 0.0),
                         thinkingConfig = ThinkingConfig(enableThinking = false),
                     ),
                 )
@@ -235,7 +229,7 @@ class LocalModel(
             "You are the AI device of grassyOS, a small computer with a text screen. " +
                 "Answer briefly, in plain text without Markdown, in the language of the question."
 
-        /** Strong answers; wants a phone with 8 GB of memory. */
+        /** Strong answers, in about 2 GB of memory. */
         private val LARGE = Source(
             AiChip.Model(
                 size = "LARGE",
@@ -249,7 +243,7 @@ class LocalModel(
             sha256 = "3bbd6af6e175fec302cf1a0ebbbf13a0dd15a446215e20abec980042d9f27415",
         )
 
-        /** For phones with less memory or storage; weak at arithmetic. */
+        /** For phones with less memory or storage; makes more mistakes. */
         private val SMALL = Source(
             AiChip.Model(
                 size = "SMALL",

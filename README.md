@@ -105,7 +105,7 @@ leave the phone.
 
 | | Model | Download | For |
 |---|---|---|---|
-| `AI INSTALL LARGE` | [Gemma 4 E2B](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm) | 2.5 GB | phones with 8 GB of memory or more |
+| `AI INSTALL LARGE` | [Gemma 4 E2B](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm) | 2.5 GB | phones with 6 GB of memory or more |
 | `AI INSTALL SMALL` | [Qwen3.5 0.8B](https://huggingface.co/litert-community/Qwen3.5-0.8B) | 0.5 GB | other 64-bit phones; quicker, but makes more mistakes |
 
 `AI INSTALL` alone picks by the phone's memory. Ctrl-C stops a download, and
