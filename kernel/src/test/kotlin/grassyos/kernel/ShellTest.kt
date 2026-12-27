@@ -21,7 +21,7 @@ class ShellTest {
     @Test
     fun `boots to a prompt and lists the starter disk`() {
         val screen = session("dir")
-        assertContains(screen, "grassyOS 0.1")
+        assertContains(screen, "grassyOS 0.2")
         assertContains(screen, "/> ")
         assertContains(screen, "README.TXT")
         assertContains(screen, "HELLO.WASM")
@@ -84,7 +84,7 @@ class ShellTest {
         bios.close()
         t.join(10_000)
         assertContains(bios.screen, "^C")
-        assertTrue(bios.screen.lastIndexOf("grassyOS 0.1") > bios.screen.indexOf("^C"))
+        assertTrue(bios.screen.lastIndexOf("grassyOS 0.2") > bios.screen.indexOf("^C"))
     }
 
     @Test

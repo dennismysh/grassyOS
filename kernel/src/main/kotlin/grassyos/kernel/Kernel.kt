@@ -840,7 +840,7 @@ class Kernel(val bios: Bios) {
         /** How often a waiting call looks for Ctrl-C. */
         private const val STOP_CHECK_MILLIS = 50L
 
-        const val VERSION = 0x0000_0001L // 0.1
+        const val VERSION = 0x0000_0002L // 0.2
 
         /** `?` matches one character and `*` any run, ignoring ASCII case. */
         fun wildcardMatch(pattern: String, name: String): Boolean {

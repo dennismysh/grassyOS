@@ -245,7 +245,7 @@ class WorkTogetherTest {
     fun `the new program can read, but not damage, a file its caller has open`() {
         assertContains(run("chain 1 type chain.log"), "before\n[000]")
         assertContains(run("chain 1 del chain.log"), "File is in use")
-        assertContains(run("chain 1 chain 1 ver"), "grassyOS 0.1")
+        assertContains(run("chain 1 chain 1 ver"), "grassyOS 0.2")
         assertEquals("before\r\nafter\r\n", file("CHAIN.LOG"))
     }
 
