@@ -112,8 +112,8 @@ class LocalModel(
                 ready.createConversation(
                     ConversationConfig(
                         systemInstruction = Contents.of(INSTRUCTION),
-                        // Always the likeliest word: with any chance in it, the
-                        // small model often gets easy facts wrong.
+                        // Always the likeliest word: chance only adds mistakes,
+                        // and the same question should get the same answer.
                         samplerConfig = SamplerConfig(topK = 1, topP = 1.0, temperature = 0.0),
                         thinkingConfig = ThinkingConfig(enableThinking = false),
                     ),

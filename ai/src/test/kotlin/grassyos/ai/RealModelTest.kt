@@ -61,6 +61,7 @@ class RealModelTest {
 
         assertContains(ask("What is the capital of France?"), "Paris")
         assertContains(ask("What is 6 times 7?"), "42")
+        val fresh = ask("What is the capital of Japan?")
         // The one before must not leak into the next.
         ask("Write a haiku about grass.")
         ask("Explain in two sentences what an operating system does.")
@@ -85,7 +86,9 @@ class RealModelTest {
         assertTrue(bios.screen.trimEnd().endsWith("^C"))
 
         // Neither the long question nor the stopped answer may leave a trace.
-        repeat(5) { assertContains(ask("What is the capital of Japan?"), "Tokyo") }
+        // The small model may say Kyoto, depending on the processor, but it
+        // must say the same as before.
+        repeat(5) { assertEquals(fresh, ask("What is the capital of Japan?")) }
         bios.chip.release()
         assertContains(ask("What is the capital of Italy?"), "Rome")
 
