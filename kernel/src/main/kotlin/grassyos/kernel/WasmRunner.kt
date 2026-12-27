@@ -98,6 +98,7 @@ class WasmRunner(private val kernel: Kernel) {
         }
 
         interruptAsked = false
+        kernel.programStarted()
         running = store
         try {
             return when (val r = invoke(store, inst, "_start")) {
@@ -109,7 +110,7 @@ class WasmRunner(private val kernel: Kernel) {
             }
         } finally {
             running = null
-            kernel.closeAll()
+            kernel.programEnded()
         }
     }
 
@@ -117,6 +118,7 @@ class WasmRunner(private val kernel: Kernel) {
     fun interrupt(): Boolean {
         val store = running ?: return false
         interruptAsked = true
+        kernel.askStop()
         return when (val r = interrupt(store)) {
             is ChasmResult.Success -> r.result
             is ChasmResult.Error -> false

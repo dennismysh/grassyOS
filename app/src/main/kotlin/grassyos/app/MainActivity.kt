@@ -49,7 +49,10 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -59,6 +62,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import grassyos.kernel.Palette
+import grassyos.kernel.TextScreen
 
 private val Screen = Color(0xFF10200F)
 private val Phosphor = Color(0xFFB8F0A8)
@@ -108,6 +113,9 @@ private val editKeys = listOf(
     "Template" to "M",
 )
 
+/** Arrow keys and their VT52 letters, sent after ESC. */
+private val arrowKeys = listOf("\u2190" to 'D', "\u2191" to 'A', "\u2193" to 'B', "\u2192" to 'C')
+
 @Composable
 fun GrassyScreen(host: KernelHost) {
     val terminal = host.terminal
@@ -120,9 +128,9 @@ fun GrassyScreen(host: KernelHost) {
     // always has something to delete and reaches us.
     var field by remember { mutableStateOf(TextFieldValue(" ", TextRange(1))) }
 
-    LaunchedEffect(terminal.version.value) {
-        if (terminal.lines.isNotEmpty()) listState.scrollToItem(terminal.lines.lastIndex)
-    }
+    val shown = terminal.shown.value
+
+    LaunchedEffect(shown) { listState.scrollToItem(shown.lines.lastIndex) }
     LaunchedEffect(Unit) { focus.requestFocus() }
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
@@ -139,20 +147,19 @@ fun GrassyScreen(host: KernelHost) {
             // lay itself out without wrapping. One column is held back so
             // rounding in the text layout never pushes a full line over.
             val textWidthPx = with(density) { (maxWidth - 16.dp).toPx() }
-            val charWidthPx = remember(measurer) {
-                measurer.measure("0000000000", TerminalText).size.width / 10f
-            }
+            val textHeightPx = with(density) { (maxHeight - 16.dp).toPx() }
+            val ten = remember(measurer) { measurer.measure("0000000000", TerminalText).size }
+            val charWidthPx = ten.width / 10f
             val fits = if (charWidthPx > 0f) (textWidthPx / charWidthPx).toInt() - 1 else 80
-            SideEffect { terminal.columns = fits.coerceAtLeast(1) }
+            val linesFit = if (ten.height > 0) (textHeightPx / ten.height).toInt() else 24
+            SideEffect {
+                terminal.screen.columns = fits.coerceAtLeast(1)
+                terminal.screen.rows = linesFit.coerceAtLeast(1)
+            }
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(8.dp)) {
-                itemsIndexed(terminal.lines) { i, line ->
-                    val shown = if (i == terminal.lines.lastIndex) {
-                        val col = terminal.cursorColumn
-                        line.take(col).padEnd(col) + "\u2588" + line.drop(col + 1)
-                    } else {
-                        line
-                    }
-                    Text(shown, color = Phosphor, style = TerminalText)
+                itemsIndexed(shown.lines) { i, line ->
+                    val cursor = if (i == shown.cursorLine && shown.cursorVisible) shown.cursorColumn else -1
+                    Text(styled(line, cursor), color = Phosphor, style = TerminalText)
                 }
             }
         }
@@ -168,6 +175,9 @@ fun GrassyScreen(host: KernelHost) {
             KeyButton(if (insert) "Ins on" else "Ins off") {
                 insert = !insert
                 host.keys(byteArrayOf(27, (if (insert) 'P' else 'Q').code.toByte()))
+            }
+            for ((label, letter) in arrowKeys) {
+                KeyButton(label) { host.arrow(letter) }
             }
             Box {
                 KeyButton("Disk") { menuOpen = true }
@@ -195,6 +205,10 @@ fun GrassyScreen(host: KernelHost) {
                         Key.Enter, Key.NumPadEnter -> { host.key(13); true }
                         Key.Backspace -> { host.key(8); true }
                         Key.Escape -> { host.key(27); true }
+                        Key.DirectionUp -> { host.arrow('A'); true }
+                        Key.DirectionDown -> { host.arrow('B'); true }
+                        Key.DirectionRight -> { host.arrow('C'); true }
+                        Key.DirectionLeft -> { host.arrow('D'); true }
                         else -> {
                             val native = e.nativeKeyEvent
                             if (native.isCtrlPressed && native.keyCode == AndroidKeyEvent.KEYCODE_C) {
@@ -217,6 +231,36 @@ fun GrassyScreen(host: KernelHost) {
             keyboardActions = KeyboardActions(onSend = { host.key(13) }),
             singleLine = true,
         )
+    }
+}
+
+/** A line in its colors, with the cursor drawn in reverse at [cursor], or not at all if it is -1. */
+private fun styled(line: TextScreen.Line, cursor: Int): AnnotatedString = buildAnnotatedString {
+    append(line.text)
+    var at = 0
+    while (at < line.text.length) {
+        val end = line.runEnd(at)
+        val fg = line.foreground(at)
+        val bg = line.background(at)
+        if (fg != TextScreen.DEFAULT || bg != TextScreen.DEFAULT) {
+            addStyle(
+                SpanStyle(
+                    color = if (fg == TextScreen.DEFAULT) Phosphor else Color(Palette.ARGB[fg]),
+                    background = if (bg == TextScreen.DEFAULT) Color.Unspecified else Color(Palette.ARGB[bg]),
+                ),
+                at,
+                end,
+            )
+        }
+        at = end
+    }
+    if (cursor >= 0) {
+        if (cursor >= line.text.length) {
+            append(" ".repeat(cursor - line.text.length))
+            append("\u2588")
+        } else {
+            addStyle(SpanStyle(color = Screen, background = Phosphor), cursor, cursor + 1)
+        }
     }
 }
 

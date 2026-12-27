@@ -18,7 +18,7 @@ package grassyos.kernel
  * - ESC D backspace
  * - ESC P insert mode, ESC Q back to overwrite mode
  */
-class LineEditor(private val bios: Bios) {
+class LineEditor(private val bios: Bios, private val key: () -> Int = bios::conIn) {
     private var template: ByteArray = ByteArray(0)
 
     /** Thrown when Ctrl-C is typed during input. */
@@ -57,7 +57,7 @@ class LineEditor(private val bios: Bios) {
         }
 
         while (true) {
-            val k = bios.conIn()
+            val k = key()
             when {
                 k < 0 -> throw Closed()
                 k == 3 -> {
@@ -72,17 +72,17 @@ class LineEditor(private val bios: Bios) {
                 }
                 k == 10 -> Unit
                 k == 8 || k == 127 -> backspace()
-                k == 27 -> when (bios.conIn().toChar()) {
+                k == 27 -> when (key().toChar()) {
                     'S' -> copyUpTo(t + 1)
                     'T' -> {
-                        val c = bios.conIn().toByte()
+                        val c = key().toByte()
                         val at = (t + 1 until template.size).firstOrNull { template[it] == c }
                         if (at != null) copyUpTo(at)
                     }
                     'U' -> copyUpTo(template.size)
                     'V' -> if (t < template.size) t++
                     'W' -> {
-                        val c = bios.conIn().toByte()
+                        val c = key().toByte()
                         val at = (t + 1 until template.size).firstOrNull { template[it] == c }
                         if (at != null) t = at
                     }

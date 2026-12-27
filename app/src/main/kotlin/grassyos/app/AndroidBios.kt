@@ -9,7 +9,7 @@ import android.os.Looper
 import grassyos.kernel.Bios
 import grassyos.kernel.BlockDevice
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.LinkedBlockingDeque
 import java.util.concurrent.TimeUnit
 
 /**
@@ -22,9 +22,10 @@ class AndroidBios(
     private val terminal: Terminal,
     override val disk: BlockDevice,
 ) : Bios {
-    private val keys = LinkedBlockingQueue<Int>()
+    private val keys = LinkedBlockingDeque<Int>()
 
-    override val columns: Int get() = terminal.columns
+    override val columns: Int get() = terminal.screen.columns
+    override val textScreen get() = terminal.screen
     private val main = Handler(Looper.getMainLooper())
 
     /** Called by the screen for every key. */
@@ -44,9 +45,16 @@ class AndroidBios(
 
     override fun conIn(): Int = keys.take()
 
+    override fun waitKey(millis: Long): Boolean {
+        // Only the kernel thread takes keys, so putting this one back at the
+        // front keeps them in order.
+        val k = keys.poll(millis, TimeUnit.MILLISECONDS) ?: return false
+        keys.putFirst(k)
+        return true
+    }
+
     override fun conOut(bytes: ByteArray, offset: Int, length: Int) {
-        val copy = bytes.copyOfRange(offset, offset + length)
-        main.post { terminal.write(copy) }
+        terminal.screen.write(bytes, offset, length)
     }
 
     override fun print(text: String) {

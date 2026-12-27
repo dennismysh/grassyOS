@@ -11,7 +11,7 @@ package grassyos.kernel
  */
 class Kernel(val bios: Bios) {
     val fs: GrassFs = GrassFs.mount(bios.disk)
-    val console = LineEditor(bios)
+    val console = LineEditor(bios, ::nextKey)
 
     /** The current folder, as path components from the root. */
     var cwd: List<String> = emptyList()
@@ -22,6 +22,12 @@ class Kernel(val bios: Bios) {
     private val handles = arrayOfNulls<Handle>(MAX_HANDLES)
     private var findResults: List<GrassFs.Entry> = emptyList()
     private var findIndex = 0
+
+    @Volatile
+    private var programRunning = false
+
+    @Volatile
+    private var stopAsked = false
 
     /** Program memory as the kernel sees it during one call. */
     interface Memory {
@@ -109,7 +115,7 @@ class Kernel(val bios: Bios) {
         0 -> throw Exit(a)
         // con_read(mode): mode 0 echoes the key, 1 does not
         1 -> {
-            val k = bios.conIn()
+            val k = nextKey()
             if (k == 3 || k < 0) throw CtrlC()
             if (a == 0) bios.conOut(byteArrayOf(k.toByte()))
             k.toLong()
@@ -286,7 +292,93 @@ class Kernel(val bios: Bios) {
         }
         // 32 exec, 33 set_vector, 34 memory: reserved after version 1
         32, 33, 34 -> Errors.UNSUPPORTED.toLong()
+        // screen_size(): columns * 65536 + rows
+        48 -> {
+            val s = bios.textScreen ?: return Errors.UNSUPPORTED.toLong()
+            s.columns * 65536L + s.rows
+        }
+        // cursor(sub, column, row): sub 0 moves it, counting from 0 at the
+        // top left; 1 returns column * 65536 + row; 2 hides it; 3 shows it
+        49 -> {
+            val s = bios.textScreen ?: return Errors.UNSUPPORTED.toLong()
+            when (a) {
+                0 -> s.moveTo(b, c)
+                1 -> return s.cursor().let { (column, row) -> column * 65536L + row }
+                2 -> s.showCursor(false)
+                3 -> s.showCursor(true)
+                else -> return Errors.BAD_CALL.toLong()
+            }
+            0
+        }
+        // color(foreground, background): 0 to 15 as in Palette, or -1 for the
+        // screen's own color
+        50 -> {
+            val s = bios.textScreen ?: return Errors.UNSUPPORTED.toLong()
+            if (a !in -1..15 || b !in -1..15) return Errors.BAD_CALL.toLong()
+            s.color(a, b)
+            0
+        }
+        // erase_line(): from the cursor to the end of its line. A form feed
+        // (12) written to the console clears the whole screen.
+        51 -> {
+            val s = bios.textScreen ?: return Errors.UNSUPPORTED.toLong()
+            s.eraseLine()
+            0
+        }
+        // clock(sub): sub 0 is milliseconds from a fixed moment, for timing;
+        // 1 is seconds since 1980-01-01 00:00 UTC
+        52 -> when (a) {
+            0 -> bios.ticks()
+            1 -> bios.clock()
+            else -> Errors.BAD_CALL.toLong()
+        }
+        // sleep(milliseconds, wake): with wake 1, a key ends the wait early.
+        // Returns 1 when a key is waiting, else 0
+        53 -> {
+            sleep(a.toLong(), wake = b != 0)
+            if (bios.conStatus()) 1 else 0
+        }
         else -> Errors.BAD_CALL.toLong()
+    }
+
+    /** The next key. Ctrl-C while a program waits here ends the program. */
+    private fun nextKey(): Int {
+        while (programRunning && !bios.waitKey(STOP_CHECK_MILLIS)) checkStop()
+        return bios.conIn()
+    }
+
+    private fun sleep(millis: Long, wake: Boolean) {
+        val end = bios.ticks() + millis
+        while (true) {
+            checkStop()
+            val left = end - bios.ticks()
+            if (left <= 0) return
+            val step = minOf(left, STOP_CHECK_MILLIS)
+            if (!wake) Thread.sleep(step) else if (bios.waitKey(step)) return
+        }
+    }
+
+    private fun checkStop() {
+        if (stopAsked) throw CtrlC()
+    }
+
+    /** A program is about to run. */
+    fun programStarted() {
+        stopAsked = false
+        programRunning = true
+    }
+
+    /** Make a program that waits inside a call stop. Safe from any thread. */
+    fun askStop() {
+        stopAsked = true
+    }
+
+    /** A program has ended, however it ended: clean up after it. */
+    fun programEnded() {
+        programRunning = false
+        stopAsked = false
+        bios.textScreen?.endProgram()
+        closeAll()
     }
 
     private fun handle(h: Int): Handle? = handles.getOrNull(h)
@@ -334,6 +426,9 @@ class Kernel(val bios: Bios) {
 
     companion object {
         const val MAX_HANDLES = 16
+
+        /** How often a waiting call looks for Ctrl-C. */
+        private const val STOP_CHECK_MILLIS = 50L
         const val VERSION = 0x0000_0001L // 0.1
 
         /** `?` matches one character and `*` any run, ignoring ASCII case. */

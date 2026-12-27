@@ -65,6 +65,12 @@ class KernelHost(private val context: Context) {
 
     fun keys(bytes: ByteArray) = bios?.keys(bytes)
 
+    /**
+     * An arrow key: ESC and its VT52 letter, A up, B down, C right, D left.
+     * ESC D is also 86-DOS's backspace, so left rubs out at the prompt.
+     */
+    fun arrow(letter: Char) = keys(byteArrayOf(27, letter.code.toByte()))
+
     /** Ctrl-C: stop a running program, or cancel the line being typed. */
     fun ctrlC() {
         if (shell?.runner?.interrupt() != true) key(3)
@@ -84,14 +90,14 @@ class KernelHost(private val context: Context) {
         incoming.outputStream().use { input.copyTo(it) }
         incoming.copyTo(diskFile, overwrite = true)
         incoming.delete()
-        terminal.write("\r\nDisk changed.\r\n".toByteArray())
+        terminal.screen.write("\r\nDisk changed.\r\n".toByteArray())
         start()
     }
 
     fun resetDisk() {
         stop()
         diskFile.delete()
-        terminal.write("\u000c".toByteArray())
+        terminal.screen.write("\u000c".toByteArray())
         start()
     }
 

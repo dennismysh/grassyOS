@@ -10,8 +10,10 @@ val repoRoot: File = File(System.getProperty("grassyos.root") ?: "..")
 class FakeBios(
     override val disk: BlockDevice,
     var now: Long = 1_000_000,
-    override var columns: Int = 80,
+    columns: Int = 80,
 ) : Bios {
+    override val textScreen = TextScreen().also { it.columns = columns }
+    override var columns: Int by textScreen::columns
     val input = LinkedBlockingQueue<Int>()
     private val output = StringBuilder()
     val printed = ArrayList<String>()
@@ -30,6 +32,7 @@ class FakeBios(
     @Synchronized
     override fun conOut(bytes: ByteArray, offset: Int, length: Int) {
         output.append(String(bytes, offset, length, Charsets.UTF_8))
+        textScreen.write(bytes, offset, length)
     }
 
     override fun print(text: String) {
