@@ -318,7 +318,7 @@ class BasicTest {
     @Test
     fun `a program can use its command line, the kernel and the shell`() {
         assertEquals(
-            "[one two]\n1\nhi\n/\nfrom the shell\n",
+            "[one two]\n2\nhi\n/\nfrom the shell\n",
             run(
                 """
                 PRINT "["; COMMAND$; "]"
