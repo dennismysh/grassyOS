@@ -27,6 +27,6 @@ jobs:
           java-version: "25"
       - uses: gradle/actions/setup-gradle@v4
       - name: Install the model and ask it questions
-        run: ./gradlew :ai:test --tests '*RealModelTest'
+        run: ./gradlew :ai:test --tests '*RealModelTest' --tests '*ProbeTest'
         env:
           GRASSYOS_AI_MODEL: ${{ matrix.model }}
