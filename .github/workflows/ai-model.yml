@@ -1,0 +1,32 @@
+name: AI model
+
+# Downloads the real models and asks them questions, when the code that runs
+# them changes.
+on:
+  pull_request:
+    paths:
+      - "ai/**"
+      - ".github/workflows/ai-model.yml"
+  workflow_dispatch:
+
+jobs:
+  answers:
+    name: ${{ matrix.model }} model answers
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [SMALL, LARGE]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          # LiteRT-LM's desktop package is compiled for Java 25.
+          java-version: "25"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install the model and ask it questions
+        run: ./gradlew :ai:test --tests '*RealModelTest'
+        env:
+          GRASSYOS_AI_MODEL: ${{ matrix.model }}

@@ -1,6 +1,10 @@
 package grassyos.app
 
+import android.app.ActivityManager
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import grassyos.ai.LocalModel
 import grassyos.kernel.Bios
 import grassyos.kernel.FileBlockDevice
 import grassyos.kernel.FsException
@@ -30,6 +34,13 @@ class KernelHost(private val context: Context) {
     /** Exists once any disk was opened from outside. From then on a snapshot may hold one. */
     private val outsideDiskMark = File(context.filesDir, "grassy.outside")
 
+    // The model is too big for Android's backups, so it lives outside them.
+    private val chip = LocalModel(
+        folder = File(context.noBackupFilesDir, "ai"),
+        roomy = memoryBytes() >= ROOMY_BYTES,
+        working = { on -> Handler(Looper.getMainLooper()).post { terminal.working.value = on } },
+    )
+
     private var device: FileBlockDevice? = null
     @Volatile
     private var bios: AndroidBios? = null
@@ -55,6 +66,7 @@ class KernelHost(private val context: Context) {
             dev,
             phoneDevices(context.applicationContext, activity),
             timeMachine,
+            chip,
         )
         device = dev
         bios = b
@@ -105,6 +117,15 @@ class KernelHost(private val context: Context) {
     }
 
     fun flush() = device?.flush()
+
+    /** The app is out of sight: hand the AI model's memory back. */
+    fun rest() = chip.release()
+
+    private fun memoryBytes(): Long {
+        val info = ActivityManager.MemoryInfo()
+        context.getSystemService(ActivityManager::class.java).getMemoryInfo(info)
+        return info.totalMem
+    }
 
     fun exportDisk(out: OutputStream) {
         flush()
@@ -200,5 +221,10 @@ class KernelHost(private val context: Context) {
             repeat(g.totalSectors.toInt()) { out.write(zero) }
         }
         FileBlockDevice(file, g.sectorSize).use { StarterDisk.create(it, now()) }
+    }
+
+    private companion object {
+        /** A phone sold with 6 GB reports about 5.5; one with 4 GB, under 4. */
+        const val ROOMY_BYTES = 5_000_000_000L
     }
 }

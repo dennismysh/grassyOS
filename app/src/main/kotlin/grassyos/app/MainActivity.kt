@@ -62,6 +62,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
@@ -125,6 +126,11 @@ class MainActivity : ComponentActivity() {
         host.flush()
     }
 
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) host.rest()
+    }
+
     override fun onDestroy() {
         super.onDestroy()
         host.activity.detach(this)
@@ -172,6 +178,9 @@ fun GrassyScreen(host: KernelHost) {
     LaunchedEffect(Unit) { focus.requestFocus() }
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
+
+    val view = LocalView.current
+    LaunchedEffect(terminal.working.value) { view.keepScreenOn = terminal.working.value }
 
     Column(
         Modifier

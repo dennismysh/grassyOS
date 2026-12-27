@@ -36,6 +36,7 @@ Enter to play again, and press Q to quit. The best score is kept in
 | `spec/haskell` | The GrassFS reference model in Haskell: the byte layout, every operation on the bytes, and QuickCheck properties that the bytes agree with an abstract model. |
 | `spec/testdisks` | Disk images written by the model, with the scripts that made them and listings of their files. The Kotlin kernel must produce the same bytes. |
 | `kernel` | The kernel in plain Kotlin: GrassFS, the numbered system calls, the 86-DOS line editor, the shell, and the WebAssembly runner (Chasm). No Android code, so it builds and tests on any JDK. |
+| `ai` | The model behind the `AI` device: the download from Hugging Face, and running it with Google's LiteRT-LM. It also runs on a computer, for its tests. |
 | `app` | The Android app: a Compose terminal, and the hardware layer (screen and keyboard, share sheet as printer, clipboard as aux, a disk image file). |
 | `programs` | `grassy-rt`, the small Rust library a program uses to call the kernel, and the programs: HELLO, SNAKE, SORT, FIND, EDIT, BASIC, 86DOS, and SPIN and CHAIN for the tests. `grassy-std` adds a heap and file helpers, and `basrt` is the library inside every compiled BASIC program. 86DOS is `i8086` (the processor), `dos86` (the machine around it) and `dos86-disk` (builds its disk). |
 | `reference/paterson-listings` | Tim Paterson's 1981 DOS listings, as transcribed by the Paterson Listings project, with their own licence and README. |
@@ -159,6 +160,39 @@ device with the ordinary open call. To send a request and read the answer, it
 opens the device for both, writes, then reads. Error -15 means the device
 could not do what was asked.
 
+## The AI device
+
+`AI` is a language model that runs on the phone itself. The network is used
+once, to download the model from Hugging Face; questions and answers never
+leave the phone.
+
+```
+/> AI INSTALL               download a model, after a yes
+/> COPY QUESTION.TXT AI     ask what the file says, and see the answer
+/> ECHO Why is grass green? > AI
+/> COPY AI ANSWER.TXT       keep the last answer as a file
+```
+
+| | Model | Download | For |
+|---|---|---|---|
+| `AI INSTALL LARGE` | [Gemma 4 E2B](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm) | 2.5 GB | phones with 6 GB of memory or more |
+| `AI INSTALL SMALL` | [Qwen3.5 0.8B](https://huggingface.co/litert-community/Qwen3.5-0.8B) | 0.5 GB | other 64-bit phones; quicker, but gets even simple facts and sums wrong at times |
+
+`AI INSTALL` alone picks by the phone's memory. Ctrl-C stops a download, and
+the next `AI INSTALL` carries on from there. Each question stands alone, and
+can be up to 8 KB. `AI REMOVE` deletes the model.
+LiteRT-LM keeps a working copy beside it, about 0.8 GB for the large model.
+
+A program opens `AI` for reading and writing, writes a question, and reads the
+answer as it is written.
+
+The tests can ask a real model on a computer (it is downloaded each
+time). LiteRT-LM's desktop package needs JDK 25:
+
+```
+GRASSYOS_AI_MODEL=SMALL ./gradlew :ai:test
+```
+
 ## Programs that work together
 
 Every command can write to a file or device, read from one, or pass its
@@ -266,3 +300,7 @@ from them, and carries the licence on its disk as `LICENSE.TXT`.
 
 WebAssembly programs run on [Chasm](https://github.com/CharlieTap/chasm),
 under its MIT or Apache 2.0 licence.
+
+The AI device runs [LiteRT-LM](https://github.com/google-ai-edge/LiteRT-LM),
+under the Apache 2.0 licence. The models it can download, Gemma 4 by Google
+and Qwen3.5 by Alibaba, are under Apache 2.0 too.

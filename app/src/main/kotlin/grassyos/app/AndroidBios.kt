@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import grassyos.kernel.AiChip
+import grassyos.kernel.AiDevice
 import grassyos.kernel.Bios
 import grassyos.kernel.BlockDevice
 import grassyos.kernel.Device
@@ -24,9 +26,12 @@ class AndroidBios(
     private val context: Context,
     private val terminal: Terminal,
     override val disk: BlockDevice,
-    override val devices: List<Device> = emptyList(),
+    phoneDevices: List<Device>,
     override val timeMachine: TimeMachine,
+    chip: AiChip,
 ) : Bios {
+    override val devices: List<Device> = phoneDevices + AiDevice(this, chip)
+
     private val keys = LinkedBlockingDeque<Int>()
     @Volatile
     private var closed = false

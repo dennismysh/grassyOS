@@ -10,7 +10,7 @@ import java.util.Locale
  * built-in commands, and any `.wasm` program or `.bat` batch file run by name.
  *
  * Built-in commands: DIR, TYPE, COPY, DEL, REN, MD, RD, CD, CLS, ECHO, PRINT,
- * DATE, TIME, VER, DEVICES and HELP, and for batch files REM, PAUSE, IF, GOTO,
+ * DATE, TIME, VER, DEVICES, AI and HELP, and for batch files REM, PAUSE, IF, GOTO,
  * SHIFT, CALL and EXIT. [TimeCommands] has the time-travel commands.
  *
  * `>`, `>>`, `<` and `|` work on every command. What a command writes is kept
@@ -25,6 +25,7 @@ class Shell(
     private val bios = kernel.bios
     val runner = WasmRunner(kernel)
     private val timeCommands = TimeCommands(kernel, ::line, ::fail) { DirListing.date(it, zone) }
+    private val aiCommand = AiCommand(kernel, ::line, ::fail)
 
     /** The exit code of the last program, or 0 or 1 from a file command. */
     private var lastCode = 0
@@ -211,6 +212,7 @@ class Shell(
             "TIME" -> line(TIME_LINE.format(now()))
             "VER" -> line("grassyOS ${versionString()}")
             "DEVICES" -> devices()
+            "AI" -> fileCommand { aiCommand.run(args) }
             "HELP" -> help()
             "GOTO", "SHIFT", "EXIT" -> fail("$name only works in a batch file")
             "DIR" -> fileCommand { dir(rest.ifEmpty { "." }) }
@@ -439,6 +441,7 @@ class Shell(
         line("CD [folder]     change or show the current folder")
         line("PRINT file      send a file to the share sheet")
         line("DEVICES         hardware you can use like files")
+        line("AI              set up the AI device")
         line("SNAKE           play a game")
         line("SNAP [name]     save the whole disk as it is now")
         line("SNAP /D name    delete a snapshot")

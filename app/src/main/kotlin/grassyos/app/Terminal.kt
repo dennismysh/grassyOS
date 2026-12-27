@@ -20,6 +20,9 @@ class Terminal {
     /** The picture to show instead of the text, if a program draws one. */
     val picture = mutableStateOf<PixelScreen.Picture?>(null)
 
+    /** True during long AI work, when the phone should not fall asleep. */
+    val working = mutableStateOf(false)
+
     private val main = Handler(Looper.getMainLooper())
     private val posted = AtomicBoolean(false)
 

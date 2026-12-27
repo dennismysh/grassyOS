@@ -353,7 +353,7 @@ class Kernel(val bios: Bios) {
     private var waiting: Thread? = null
 
     /** Run device code that Ctrl-C may interrupt. */
-    private fun <T> interruptible(block: () -> T): T {
+    internal fun <T> interruptible(block: () -> T): T {
         synchronized(waitLock) { waiting = Thread.currentThread() }
         try {
             return block()
