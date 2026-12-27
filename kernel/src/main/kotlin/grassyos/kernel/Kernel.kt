@@ -53,10 +53,11 @@ class Kernel(val bios: Bios) {
 
     /**
      * Let [swap] change the whole disk underneath, then mount what is there.
-     * Open files belong to the old disk, so they are closed first.
+     * Refused while a program has files open, because writing them back later
+     * would damage the new disk.
      */
     fun replaceDisk(swap: () -> Unit) {
-        closeAll()
+        if (handles.any { it != null }) throw TimeMachine.Problem("A program has files open. Close them first.")
         flush()
         try {
             swap()

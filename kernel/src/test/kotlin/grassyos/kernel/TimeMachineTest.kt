@@ -100,14 +100,24 @@ class TimeMachineTest {
     }
 
     @Test
-    fun `back leaves a folder that no longer exists and closes open files`() {
-        run("md a", "snap", "md a/b", "cd a/b")
+    fun `back leaves a folder that no longer exists`() {
+        run("md a", "snap", "md a/b", "cd a/b", "back")
+        assertEquals("/a", kernel.cwdString())
+    }
+
+    @Test
+    fun `back is refused while a file is open`() {
+        run("snap")
         val mem = ArrayMemory(256)
         "f.txt".toByteArray().copyInto(mem.bytes)
         val h = kernel.syscall(18, 0, 5, 0, 0, mem, "").toInt()
-        run("back")
-        assertEquals("/a", kernel.cwdString())
-        assertEquals(Kernel.Errors.BAD_HANDLE.toLong(), kernel.syscall(20, h, 0, 5, 0, mem, ""))
+        val before = disk.bytes.copyOf()
+        assertContains(run("back"), "files open")
+        assertContentEquals(before, disk.bytes)
+        assertNull(machine.timeMachine.undo())
+        kernel.syscall(17, h, 0, 0, 0, mem, "")
+        assertContains(run("back"), "The disk is back to 1")
+        assertFalse(exists("f.txt"))
     }
 
     @Test
