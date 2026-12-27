@@ -9,7 +9,7 @@ import java.time.format.DateTimeFormatter
  * built-in commands, and any `.wasm` program on the disk run by name.
  *
  * Built-in commands: DIR, TYPE, COPY, DEL, REN, MD, RD, CD, CLS, ECHO, PRINT,
- * VER and HELP.
+ * VER, DEVICES and HELP.
  */
 class Shell(
     private val kernel: Kernel,
@@ -57,7 +57,7 @@ class Shell(
                 "COPY" -> if (args.size == 2) copy(args[0], args[1]) else line("Usage: COPY from to")
                 "DEL", "ERASE" -> args.singleOrNull()?.let(::del) ?: line("Usage: DEL file")
                 "REN", "RENAME" -> if (args.size == 2) ren(args[0], args[1]) else line("Usage: REN old new")
-                "MD", "MKDIR" -> args.singleOrNull()?.let { kernel.fs.mkdir(kernel.resolve(it), bios.clock()) }
+                "MD", "MKDIR" -> args.singleOrNull()?.let { md(it) }
                     ?: line("Usage: MD folder")
                 "RD", "RMDIR" -> args.singleOrNull()?.let { kernel.fs.rmdir(kernel.resolve(it)) }
                     ?: line("Usage: RD folder")
@@ -66,11 +66,16 @@ class Shell(
                 "ECHO" -> line(rest)
                 "PRINT" -> args.singleOrNull()?.let { print(it) } ?: line("Usage: PRINT file")
                 "VER" -> line("grassyOS ${versionString()}")
+                "DEVICES" -> devices()
                 "HELP" -> help()
                 else -> runProgram(name, rest)
             }
         } catch (e: FsException) {
             line(message(e.error))
+        } catch (e: DeviceException) {
+            line(e.message ?: "Device error")
+        } catch (e: Kernel.CtrlC) {
+            line("^C")
         }
     }
 
@@ -98,16 +103,22 @@ class Shell(
     }
 
     private fun type(file: String) {
-        val bytes = kernel.fs.readFile(kernel.resolve(file))
-        bios.conOut(bytes)
-        if (bytes.isNotEmpty() && bytes.last() != '\n'.code.toByte()) line()
+        val path = kernel.resolve(file)
+        var last: Byte = '\n'.code.toByte()
+        val show = { bytes: ByteArray ->
+            bios.conOut(bytes)
+            if (bytes.isNotEmpty()) last = bytes.last()
+        }
+        // A device shows what it has as it comes, a file all at once.
+        if (kernel.device(path) != null) kernel.readPieces(path, show) else show(kernel.fs.readFile(path))
+        if (last != '\n'.code.toByte()) line()
     }
 
     private fun copy(from: String, to: String) {
         val src = kernel.resolve(from)
         var dst = kernel.resolve(to)
-        if (kernel.fs.isFolder(dst)) dst = dst + src.last()
-        kernel.fs.writeFile(dst, kernel.fs.readFile(src), bios.clock())
+        if (kernel.device(dst) == null && kernel.fs.isFolder(dst)) dst = dst + src.last()
+        kernel.writeAll(dst, kernel.readAll(src))
         line("        1 file(s) copied")
     }
 
@@ -128,11 +139,27 @@ class Shell(
         val from = kernel.resolve(old)
         // A bare new name keeps the file in its folder, as in COMMAND.COM.
         val to = if ('/' in new || '\\' in new) kernel.resolve(new) else from.dropLast(1) + new
+        kernel.checkNotDevice(to)
         kernel.fs.rename(from, to)
     }
 
+    private fun md(folder: String) {
+        val path = kernel.resolve(folder)
+        kernel.checkNotDevice(path)
+        kernel.fs.mkdir(path, bios.clock())
+    }
+
+    private fun devices() {
+        for (d in kernel.devices) {
+            val ways = listOfNotNull("read".takeIf { d.canRead }, "write".takeIf { d.canWrite }).joinToString("/")
+            line("${d.name.padEnd(8)}${ways.padEnd(12)}${d.help}")
+        }
+        line()
+        line("Use these names like files: COPY README.TXT PRN")
+    }
+
     private fun print(file: String) {
-        val text = String(kernel.fs.readFile(kernel.resolve(file)), Charsets.UTF_8)
+        val text = String(kernel.readAll(kernel.resolve(file)), Charsets.UTF_8)
         bios.print(text)
         line("Sent ${file} to the printer.")
     }
@@ -147,6 +174,7 @@ class Shell(
         line("RD folder       remove an empty folder")
         line("CD [folder]     change or show the current folder")
         line("PRINT file      send a file to the share sheet")
+        line("DEVICES         hardware you can use like files")
         line("CLS, ECHO, VER, HELP")
         line("NAME [args]     run the program NAME.WASM")
     }

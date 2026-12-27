@@ -23,6 +23,8 @@ class KernelHost(private val context: Context) {
     private var bios: AndroidBios? = null
     @Volatile
     private var shell: Shell? = null
+    @Volatile
+    private var kernel: Kernel? = null
     private var worker: Thread? = null
 
     @Synchronized
@@ -34,13 +36,14 @@ class KernelHost(private val context: Context) {
         device = dev
         bios = b
         worker = thread(name = "grassyOS kernel", isDaemon = true) {
-            val kernel = try {
+            val k = try {
                 Kernel(b)
             } catch (e: FsException) {
                 b.conOut("This disk is not a GrassFS disk. Use Reset disk in the menu.\r\n".toByteArray())
                 return@thread
             }
-            val sh = Shell(kernel)
+            kernel = k
+            val sh = Shell(k)
             shell = sh
             sh.run()
             dev.flush()
@@ -50,13 +53,14 @@ class KernelHost(private val context: Context) {
     /** Close the console and wait for the shell to finish, like a power-off. */
     @Synchronized
     fun stop() {
-        shell?.runner?.interrupt()
         bios?.close()
+        interrupt()
         worker?.join(5_000)
         device?.flush()
         device?.close()
         worker = null
         shell = null
+        kernel = null
         bios = null
         device = null
     }
@@ -65,9 +69,16 @@ class KernelHost(private val context: Context) {
 
     fun keys(bytes: ByteArray) = bios?.keys(bytes)
 
-    /** Ctrl-C: stop a running program, or cancel the line being typed. */
+    /** Ctrl-C: stop a running program or a device in use, or cancel the line being typed. */
     fun ctrlC() {
-        if (shell?.runner?.interrupt() != true) key(3)
+        if (!interrupt()) key(3)
+    }
+
+    /** Stop the running program and any device in use. False when idle. */
+    private fun interrupt(): Boolean {
+        val program = shell?.runner?.interrupt() == true
+        val device = kernel?.interruptDevice() == true
+        return program || device
     }
 
     fun flush() = device?.flush()

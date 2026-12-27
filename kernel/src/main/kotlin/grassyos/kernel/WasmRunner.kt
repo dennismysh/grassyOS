@@ -99,17 +99,20 @@ class WasmRunner(private val kernel: Kernel) {
 
         interruptAsked = false
         running = store
+        var finished = false
         try {
-            return when (val r = invoke(store, inst, "_start")) {
+            val result = when (val r = invoke(store, inst, "_start")) {
                 is ChasmResult.Success -> Result.Exited(0)
                 is ChasmResult.Error -> when (val code = exitCode) {
                     null -> if (ctrlC || interruptAsked) Result.Interrupted else Result.Crashed(r.error.error)
                     else -> Result.Exited(code)
                 }
             }
+            finished = result is Result.Exited
+            return result
         } finally {
             running = null
-            kernel.closeAll()
+            kernel.closeAll(cutShort = !finished)
         }
     }
 
