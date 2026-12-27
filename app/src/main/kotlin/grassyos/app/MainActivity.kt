@@ -1,5 +1,7 @@
 package grassyos.app
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.activity.ComponentActivity
@@ -27,9 +29,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,13 +67,33 @@ private val KeyFace = Color(0xFF24401F)
 class MainActivity : ComponentActivity() {
     private lateinit var host: KernelHost
 
+    /** A disk from another app, waiting for the person to say yes. */
+    private var offered by mutableStateOf<Uri?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         // One kernel per process, so it keeps running when the screen rotates.
         host = running ?: KernelHost(applicationContext).also { running = it }
         host.start()
-        setContent { GrassyScreen(host) }
+        if (savedInstanceState == null) offered = DiskSharing.taken(intent)
+        setContent {
+            GrassyScreen(host)
+            offered?.let { uri ->
+                InsertDiskDialog(
+                    onInsert = {
+                        offered = null
+                        host.importDisk { contentResolver.openInputStream(uri) }
+                    },
+                    onDismiss = { offered = null },
+                )
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        DiskSharing.taken(intent)?.let { offered = it }
     }
 
     override fun onPause() {
@@ -217,15 +241,30 @@ private fun KeyButton(label: String, onClick: () -> Unit) {
 }
 
 @Composable
+private fun InsertDiskDialog(onInsert: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Insert this disk?") },
+        text = { Text("It replaces the disk in grassyOS now, and stops any running program. BACK UNDO brings your disk back.") },
+        confirmButton = { TextButton(onClick = onInsert) { Text("Insert") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
 private fun DiskMenu(host: KernelHost, open: Boolean, onDismiss: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if (uri != null) context.contentResolver.openOutputStream(uri)?.use { host.exportDisk(it) }
     }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) context.contentResolver.openInputStream(uri)?.use { host.importDisk(it) }
+        if (uri != null) host.importDisk { context.contentResolver.openInputStream(uri) }
     }
     DropdownMenu(expanded = open, onDismissRequest = onDismiss) {
+        DropdownMenuItem(text = { Text("Give disk to a friend") }, onClick = {
+            onDismiss()
+            host.giveDisk()
+        })
         DropdownMenuItem(text = { Text("Save disk image") }, onClick = {
             onDismiss()
             exporter.launch("grassy.img")

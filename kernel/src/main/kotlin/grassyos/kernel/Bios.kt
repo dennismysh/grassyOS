@@ -33,6 +33,15 @@ interface Bios {
     /** Seconds since 1980-01-01 00:00 UTC, the epoch of 86-DOS dates. */
     fun clock(): Long
 
+    /** Snapshots of the disk. Null on a machine with nowhere to keep them. */
+    val timeMachine: TimeMachine? get() = null
+
+    /**
+     * Offer a copy of the disk, or of [snapshot], to someone else. The Android
+     * app opens the share sheet. False if this machine has no way to do it.
+     */
+    fun giveDisk(snapshot: TimeMachine.Snapshot?): Boolean = false
+
     companion object {
         /** 1980-01-01 00:00 UTC in Unix seconds. */
         const val EPOCH_1980_UNIX = 315_532_800L

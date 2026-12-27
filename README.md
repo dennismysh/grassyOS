@@ -30,6 +30,27 @@ You typed: there
 | `programs` | `grassy-rt`, the small Rust library a program uses to call the kernel, and the HELLO and SPIN programs. |
 | `reference/paterson-listings` | Tim Paterson's 1981 DOS listings, as transcribed by the Paterson Listings project, with their own licence and README. |
 
+## Time travel
+
+`SNAP` saves the whole disk and `BACK` puts it back.
+
+| Command | What it does |
+|---|---|
+| `SNAP [name]` | Save the disk as it is now, under a name or the next number. |
+| `SNAPS` | List the snapshots. |
+| `BACK [name]` | Put the disk back to a snapshot, or to the newest one. |
+| `BACK UNDO` | Return to the disk before the last `BACK` or disk swap. |
+| `SNAP /D name` | Delete a snapshot. |
+| `GIVE [name]` | Hand a copy of the disk, or of a snapshot, to a friend. |
+
+`GIVE` opens Android's share sheet with a small `.grassy` file. On the other
+phone, opening that file or sharing it to grassyOS offers to insert the disk.
+Files you deleted are wiped from the copy first. Everything else on the disk
+goes with it.
+
+Snapshots live beside the disk image, not on it. A `.grassy` file is the raw
+disk image, gzipped.
+
 ## Building
 
 The reference model (GHC 9.4 or newer, with QuickCheck):

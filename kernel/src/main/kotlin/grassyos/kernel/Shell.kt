@@ -9,7 +9,7 @@ import java.time.format.DateTimeFormatter
  * built-in commands, and any `.wasm` program on the disk run by name.
  *
  * Built-in commands: DIR, TYPE, COPY, DEL, REN, MD, RD, CD, CLS, ECHO, PRINT,
- * VER and HELP.
+ * VER and HELP, and the time-travel commands in [TimeCommands].
  */
 class Shell(
     private val kernel: Kernel,
@@ -17,6 +17,7 @@ class Shell(
 ) {
     private val bios = kernel.bios
     val runner = WasmRunner(kernel)
+    private val timeCommands = TimeCommands(kernel, ::line, ::date)
 
     private fun out(s: String) = bios.conOut(s.toByteArray(Charsets.UTF_8))
 
@@ -67,7 +68,7 @@ class Shell(
                 "PRINT" -> args.singleOrNull()?.let { print(it) } ?: line("Usage: PRINT file")
                 "VER" -> line("grassyOS ${versionString()}")
                 "HELP" -> help()
-                else -> runProgram(name, rest)
+                else -> if (!timeCommands.run(name.uppercase(), args)) runProgram(name, rest)
             }
         } catch (e: FsException) {
             line(message(e.error))
@@ -147,6 +148,12 @@ class Shell(
         line("RD folder       remove an empty folder")
         line("CD [folder]     change or show the current folder")
         line("PRINT file      send a file to the share sheet")
+        line("SNAP [name]     save the whole disk as it is now")
+        line("SNAP /D name    delete a snapshot")
+        line("SNAPS           list snapshots")
+        line("BACK [name]     put the disk back to a snapshot")
+        line("BACK UNDO       undo the last BACK or disk swap")
+        line("GIVE [name]     hand a copy of the disk to a friend")
         line("CLS, ECHO, VER, HELP")
         line("NAME [args]     run the program NAME.WASM")
     }
